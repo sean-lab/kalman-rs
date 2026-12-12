@@ -1,6 +1,7 @@
 # 레이더 앱의 2D 화면을 정적 웹앱으로 묶어 릴리스에 올린다.
 #
-# - v* 태그를 푸시하면 kalman-radar-<태그>.tar.gz를 그 태그의 릴리스에 올린다.
+# - v* 태그를 푸시하거나 GitHub에서 릴리스를 발행하면 kalman-radar-<태그>.tar.gz를
+#   그 태그의 릴리스에 올린다.
 #   sanghyunpark.dev 사이트가 이 파일을 받아 /apps/kalman-radar/에 싣는다.
 # - Actions 화면에서 수동으로 실행하면 묶음을 만들어 아티팩트로만 남긴다(확인용).
 #
@@ -12,6 +13,8 @@ name: Release web app
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
