@@ -3,7 +3,8 @@
 # - v* 태그를 푸시하거나 GitHub에서 릴리스를 발행하면 kalman-radar-<태그>.tar.gz를
 #   그 태그의 릴리스에 올린다.
 #   sanghyunpark.dev 사이트가 이 파일을 받아 /apps/kalman-radar/에 싣는다.
-# - Actions 화면에서 수동으로 실행하면 묶음을 만들어 아티팩트로만 남긴다(확인용).
+# - Actions 화면에서 수동으로 실행할 때 tag를 적으면, 그 태그와 릴리스를 만들어 묶음을 올린다.
+#   tag를 비우면 묶음을 아티팩트로만 남긴다(확인용).
 #
 # 묶음의 루트: index.html, classic.html, intercept.html, multi.html, common.js, sim.js, pkg/
 # 시뮬레이션은 pkg/의 WebAssembly(radar-web 크레이트)가 브라우저 안에서 돌린다.
@@ -16,6 +17,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "만들 릴리스 태그 (예: v0.1.0). 비우면 아티팩트만 남긴다"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -66,11 +72,16 @@ jobs:
 
       - name: 묶기
         id: pack
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          name="kalman-radar-${GITHUB_REF_NAME}"
-          [ "$GITHUB_REF_TYPE" = "tag" ] || name="kalman-radar-dev"
+          # 태그 푸시·릴리스 발행이면 그 태그, 수동 실행이면 입력한 태그(없으면 dev)
+          tag="${INPUT_TAG}"
+          [ "$GITHUB_REF_TYPE" = "tag" ] && tag="$GITHUB_REF_NAME"
+          name="kalman-radar-${tag:-dev}"
           tar -czf "$name.tar.gz" -C dist .
           echo "file=$name.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -78,11 +89,12 @@ jobs:
           path: ${{ steps.pack.outputs.file }}
 
       - name: 릴리스에 올리기
-        if: github.ref_type == 'tag'
+        if: steps.pack.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.pack.outputs.tag }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
-                 --notes "레이더 앱 2D 화면의 정적 웹앱 묶음 (사이트의 /apps/kalman-radar/)"
-          gh release upload "$GITHUB_REF_NAME" "${{ steps.pack.outputs.file }}" --clobber
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" \
+                 --notes "레이더 앱 2D 화면(기계식 vs AESA 비교, 단일 레이더, 접근 표적, 표적 네 대)을 브라우저에서 돌리는 정적 웹앱 묶음. 시뮬레이션은 WebAssembly로 실행한다. 사이트의 /apps/kalman-radar/에 싣는다."
+          gh release upload "$TAG" "${{ steps.pack.outputs.file }}" --clobber
