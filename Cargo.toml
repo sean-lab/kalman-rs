@@ -1,0 +1,19 @@
+[package]
+name = "kalman_rs"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+nalgebra = "0.35.0"
+
+[dev-dependencies]
+plotters = { version = "0.3.7", default-features = false, features = ["svg_backend", "line_series", "point_series", "area_series"] }
+rand = "0.10.5"
+rand_distr = "0.6.0"
+
+[workspace]
+members = ["radar-app"]
+
+# 시뮬레이션 테스트가 수백 초 분량을 돌리므로 테스트도 최적화해서 빌드한다.
+[profile.test]
+opt-level = 3

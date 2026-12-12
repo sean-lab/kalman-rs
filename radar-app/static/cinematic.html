@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>칼만 레이더: 시네마틱</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #000; overflow: hidden; }
+  canvas { width: 100vw; height: 100vh; object-fit: contain; display: block; }
+  #bar {
+    position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 14px; display: flex; gap: 14px; align-items: center;
+    font: 12.5px ui-monospace, Menlo, Consolas, monospace; color: #8aa; background: rgba(0,0,0,.55); opacity: 0; transition: opacity .2s;
+  }
+  body:hover #bar { opacity: 1; }
+  #bar a { color: #8aa; } #bar button { font: inherit; color: #cfe3dc; background: #0d1417; border: 1px solid #1c2a2e; padding: 2px 10px; cursor: pointer; }
+  #seek { flex: 1; accent-color: #37d67a; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<div id="bar">
+  <button id="play">일시정지</button><input id="seek" type="range" min="0" max="53" step="0.01" value="0">
+  <a href="/cinematic2">2부</a><a href="/cinematic?lang=en">English</a><a href="/intercept">실시간 화면</a><a href="/">레이더 비교</a>
+</div>
+<script type="importmap">{"imports":{"three":"/assets/vendor/three/build/three.module.js","three/addons/":"/assets/vendor/three/examples/jsm/"}}</script>
+<script type="module">
+// 3D 기체 모형 (glTF). radar-app/assets/models/ 에 파일이 있을 때만 쓰고, 없으면 단순한 저다각형 모형으로 그린다.
+// 모형: "F-16 Fighting Falcon", "F-35 Lightning II", "Sukhoi Su-35" by bohmerang (Sketchfab), CC BY-NC-SA 4.0
+try {
+  const THREE = await import("three");
+  const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+  const W = 1920, H = 1080;
+  const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H;
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
+  renderer.setClearColor(0x000000, 0);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.62;
+  const scene = new THREE.Scene();
+  // 해 질 녘 하늘: 정면 지평선 쪽의 낮은 주황빛 해, 위에서 내려오는 푸른 하늘빛
+  const sun = new THREE.DirectionalLight(0xffb27a, 1.9); sun.position.set(-0.35, 1, 0.16); scene.add(sun);
+  const key = new THREE.DirectionalLight(0xcfe0ff, 0.9); key.position.set(0.4, -0.7, 1); scene.add(key);
+  scene.add(new THREE.HemisphereLight(0x6f8fc8, 0x0a0f18, 0.7));
+  // 금속 재질이 검게 보이지 않도록, 하늘 그라데이션을 주변 반사로 쓴다
+  const sky = document.createElement("canvas"); sky.width = 64; sky.height = 32;
+  const g2 = sky.getContext("2d"), grad = g2.createLinearGradient(0, 0, 0, 32);
+  grad.addColorStop(0, "#0b1a36"); grad.addColorStop(0.42, "#2a426e"); grad.addColorStop(0.5, "#d08a5c"); grad.addColorStop(0.56, "#1a2233"); grad.addColorStop(1, "#05080d");
+  g2.fillStyle = grad; g2.fillRect(0, 0, 64, 32);
+  const skyTex = new THREE.CanvasTexture(sky); skyTex.mapping = THREE.EquirectangularReflectionMapping; skyTex.colorSpace = THREE.SRGBColorSpace;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromEquirectangular(skyTex).texture; scene.environmentIntensity = 0.7;
+  // 하늘 그림은 Y가 위인 좌표로 만들어지므로, Z가 위인 장면에 맞게 눕힌다
+  scene.environmentRotation = new THREE.Euler(Math.PI / 2, 0, 0);
+
+  const camera = new THREE.PerspectiveCamera(50, W / H, 1, 2e6); camera.up.set(0, 0, 1);
+  const models = {};
+  await Promise.all(["f16", "f35", "su35"].map((name) => new Promise((resolve, reject) => {
+    new GLTFLoader().load(`/assets/models/${name}/scene.gltf`, (gltf) => {
+      // 비행 중이므로 내린 랜딩기어(landingOn, landingOnLight)는 숨기고, 접은 상태의 덮개(landingOff)만 남긴다
+      gltf.scene.traverse((o) => { if (/landingOn/i.test(o.name)) o.visible = false; });
+      const box = new THREE.Box3().setFromObject(gltf.scene), center = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+      // 모형의 축(기수 +x, 위 +y, 오른쪽 +z, 단위 0.1 m)을 장면의 축(기수 +y, 위 +z, 오른쪽 +x, 단위 m)으로 바꾼다
+      const inner = new THREE.Group(); inner.add(gltf.scene); gltf.scene.position.copy(center).multiplyScalar(-1);
+      inner.matrixAutoUpdate = false;
+      inner.matrix.makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)).scale(new THREE.Vector3(0.1, 0.1, 0.1));
+      const outer = new THREE.Group(); outer.add(inner); outer.visible = false; scene.add(outer);
+      models[name] = { outer, length: size.x * 0.1 };
+      resolve();
+    }, undefined, reject);
+  })));
+  // items: [{ name, pos: [x, y, z], heading(수학 각도), scale }]. 카메라를 원점에 두고 상대 위치로 그려 정밀도를 지킨다.
+  window.aircraft3d = {
+    lengths: Object.fromEntries(Object.entries(models).map(([k, v]) => [k, v.length])),
+    render(cam, fov, items) {
+      for (const m of Object.values(models)) m.outer.visible = false;
+      for (const it of items) {
+        const m = models[it.name].outer; m.visible = true;
+        m.position.set(it.pos[0] - cam.pos[0], it.pos[1] - cam.pos[1], it.pos[2] - cam.pos[2]);
+        m.rotation.set(0, 0, it.heading - Math.PI / 2); m.scale.setScalar(it.scale);
+      }
+      camera.fov = fov; camera.updateProjectionMatrix();
+      camera.position.set(0, 0, 0); camera.lookAt(cam.f[0], cam.f[1], cam.f[2]);
+      renderer.render(scene, camera);
+      return canvas;
+    },
+  };
+} catch (e) {
+  console.warn("3D 모형을 읽지 못해 단순한 모형으로 그립니다:", e.message || e);
+  window.aircraft3d = null;
+}
+window.aircraft3dSettled = true;
+</script>
+<script>
+"use strict";
+// 접근 표적 장면 한 회의 기록(/cinematic-data)을 3D 카메라 연출로 재생한다.
+// 탐지 시점, 빔, 트랙은 모두 Rust 시뮬레이션과 칼만 추적기가 만든 값이고, 이 파일은 그리기만 한다.
+const W = 1920, H = 1080, DURATION = 53, FPS = 30;
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+const FONT = '"Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK KR", monospace';
+const MECH = [255, 193, 69], AESA = [92, 200, 255], GREEN = [80, 230, 150];
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const GROUND_Z = -8000;                 // 자기 전투기 고도를 0으로 둔 지면 높이 [m]
+const OWN = [[-15, 0, 0], [15, -9, 0]];  // 화면에서 편대로 보이도록 둔 F-16, F-35의 위치 [m]
+const SIGMA_EXAGGERATION = 25;          // 넓은 화면에서 ±σ 원을 키우는 배율
+const AVERAGES = { mech: 51.6, aesa: 150.9 }; // --report-intercept 300 (시드 2026)의 평균 확정 거리 [km]
+
+// 자막과 화면 글자의 언어: /cinematic?lang=en 이면 영어, 아니면 한국어.
+// 자막은 영어로 먼저 쓰고, 한국어로 옮긴 뒤 다듬었다.
+const LANG = new URLSearchParams(location.search).get("lang") === "en" ? "en" : "ko";
+const L = (ko, en) => (LANG === "en" ? en : ko);
+let data = null, warp = null, captions = null;
+
+// ── 수학 도우미 ────────────────────────────────────────────────────
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const lerp = (a, b, u) => a + (b - a) * u;
+const lerp3 = (a, b, u) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
+const smooth = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * u * (u * (u * 6 - 15) + 10); };
+const clamp01 = (u) => Math.max(0, Math.min(1, u));
+// 구간 [a, b]에서 서서히 나타났다가 사라지는 투명도
+const fade = (T, a, b, edge = 0.5) => clamp01((T - a) / edge) * clamp01((b - T) / edge);
+
+// ── 카메라 ─────────────────────────────────────────────────────────
+let cam = null;
+function setCamera(pos, look, fov) {
+  const f = norm(sub(look, pos)), r = norm(cross(f, [0, 0, 1])), u = cross(r, f);
+  cam = { pos, f, r, u, s: (H / 2) / Math.tan(fov * Math.PI / 360) };
+}
+const toCam = (p) => { const d = sub(p, cam.pos); return [dot(d, cam.r), dot(d, cam.u), dot(d, cam.f)]; };
+const NEAR = 2;
+function project(p) {
+  const c = toCam(p);
+  return c[2] < NEAR ? null : [W / 2 + c[0] / c[2] * cam.s, H / 2 - c[1] / c[2] * cam.s, c[2]];
+}
+// 선분을 카메라 앞쪽 부분만 남겨 그린다
+function line3(a, b) {
+  let ca = toCam(a), cb = toCam(b);
+  if (ca[2] < NEAR && cb[2] < NEAR) return;
+  if (ca[2] < NEAR || cb[2] < NEAR) {
+    const u = (NEAR - ca[2]) / (cb[2] - ca[2]), m = [lerp(ca[0], cb[0], u), lerp(ca[1], cb[1], u), NEAR];
+    if (ca[2] < NEAR) ca = m; else cb = m;
+  }
+  ctx.moveTo(W / 2 + ca[0] / ca[2] * cam.s, H / 2 - ca[1] / ca[2] * cam.s);
+  ctx.lineTo(W / 2 + cb[0] / cb[2] * cam.s, H / 2 - cb[1] / cb[2] * cam.s);
+}
+// 다각형을 near 평면으로 잘라 화면 좌표로 바꾼다
+function poly3(points) {
+  const cs = points.map(toCam), out = [];
+  for (let i = 0; i < cs.length; i++) {
+    const a = cs[i], b = cs[(i + 1) % cs.length];
+    if (a[2] >= NEAR) out.push(a);
+    if ((a[2] >= NEAR) !== (b[2] >= NEAR)) {
+      const u = (NEAR - a[2]) / (b[2] - a[2]);
+      out.push([lerp(a[0], b[0], u), lerp(a[1], b[1], u), NEAR]);
+    }
+  }
+  if (out.length < 3) return false;
+  ctx.beginPath();
+  out.forEach((c, i) => { const x = W / 2 + c[0] / c[2] * cam.s, y = H / 2 - c[1] / c[2] * cam.s; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.closePath();
+  return true;
+}
+
+// ── 시간: 영상 시각 T → 시뮬레이션 시각 ────────────────────────────
+// 영상의 순서: Su-35가 다가온다 → F-16 혼자 스캔하지만 탐지하지 못한다 → F-35가 합류해 탐지한다 → F-16도 뒤늦게 탐지한다.
+// F-35의 레이더는 기록에서도 합류 시각(data.join)부터 탐색을 시작한다.
+const JOIN_T = 17.5;   // F-35가 화면에 들어오기 시작하는 영상 시각
+let passesBeforeJoin = 0;
+function buildWarp() {
+  const [m, a] = data.marks, J = data.join.t, A1 = a.first.t, A2 = a.confirm.t, M1 = m.first.t, M2 = m.confirm.t;
+  warp = [[0, 2], [6.5, 8.5], [9.5, 10], [13.5, 14], [17.5, J - 4.5], [21.5, J - 0.5], [24.5, A1 - 0.8], [30, A2 + 3.2],
+          [33.5, M1 - 4.5], [42.5, M2 + 3.5], [48, M2 + 24], [53, M2 + 27]];
+  const tv = (t) => simToVideo(t);
+  const kmOf = (mark) => (mark.range / 1000).toFixed(0);
+  passesBeforeJoin = data.passes.filter((t) => t <= J).length;
+  const WHITE = [220, 235, 230];
+  captions = [
+    [1.0, 5.8, L("Su-35 한 대가 195 km 밖에서 다가온다", "A Su-35 is closing in from 195 km out."), WHITE],
+    [10.9, 13.4, L("F-16이 레이더로 앞을 스캔한다. 빔은 표적을 4초에 한 번 지나간다", "An F-16 scans ahead with its radar. The beam passes the target once every 4 seconds."), MECH],
+    [13.8, 17.3, L(`반사 신호가 너무 약하다. 빔이 ${passesBeforeJoin}번 지나가도 탐지하지 못한다`, `The echo is too weak. The beam passes ${passesBeforeJoin} times and detects nothing.`), MECH],
+    [17.8, 21.4, L("F-35가 합류한다. 이 레이더는 안테나를 돌리지 않고 빔만 바로 옮긴다", "An F-35 joins. Its radar has no moving antenna and points its beam anywhere in an instant."), AESA],
+    [tv(A1) + 0.1, tv(A1) + 2.6, L(`합류 ${(A1 - J).toFixed(0)}초 만에 첫 탐지, ${kmOf(a.first)} km`, `First detection ${(A1 - J).toFixed(0)} seconds after joining, at ${kmOf(a.first)} km`), AESA],
+    [tv(A1) + 2.8, 30.3, L(`곧바로 한 번 더 비춰 ${(A2 - A1).toFixed(1)}초 만에 트랙을 확정한다`, `It looks again right away and confirms the track in ${(A2 - A1).toFixed(1)} seconds.`), AESA],
+    [30.7, 33.3, L("F-16은 아직 아무것도 탐지하지 못했다", "The F-16 still has not detected anything."), MECH],
+    [tv(M1) + 0.1, tv(M1) + 3.0, L(`F-16의 첫 탐지, ${kmOf(m.first)} km`, `The F-16's first detection, at ${kmOf(m.first)} km`), MECH],
+    [tv(M1) + 3.2, tv(M2) - 0.2, L("세 번 탐지해야 트랙이 된다. 다음 기회는 4초 뒤다", "A track needs three detections. The next chance comes 4 seconds later."), MECH],
+    [tv(M2), tv(M2) + 3.0, L(`${kmOf(m.confirm)} km에서 트랙 확정. 첫 탐지 후 ${(M2 - M1).toFixed(0)}초가 걸렸다`, `Track confirmed at ${kmOf(m.confirm)} km, ${(M2 - M1).toFixed(0)} seconds after the first detection`), MECH],
+    [tv(M2) + 3.4, 47.6, L("두 전투기의 칼만 필터는 같다. 측정이 잦은 F-35의 원이 더 작다", "Both jets run the same Kalman filter. The F-35 measures more often, so its circle is smaller."), WHITE],
+  ];
+}
+function videoToSim(T) {
+  for (let i = 1; i < warp.length; i++) if (T <= warp[i][0]) return lerp(warp[i - 1][1], warp[i][1], (T - warp[i - 1][0]) / (warp[i][0] - warp[i - 1][0]));
+  return warp[warp.length - 1][1];
+}
+function simToVideo(t) {
+  for (let i = 1; i < warp.length; i++) if (t <= warp[i][1]) return lerp(warp[i - 1][0], warp[i][0], (t - warp[i - 1][1]) / (warp[i][1] - warp[i - 1][1]));
+  return 1e9;
+}
+function timeRate(T) {
+  for (let i = 1; i < warp.length; i++) if (T <= warp[i][0]) return (warp[i][1] - warp[i - 1][1]) / (warp[i][0] - warp[i - 1][0]);
+  return 1;
+}
+// 기록에서 시각 t의 상태를 꺼낸다: [표적 x, y, 진행 방향, 기계식 빔, 기계식 트랙, AESA 빔, AESA 트랙]
+function tickAt(t) {
+  const i = Math.max(0, Math.min(data.ticks.length - 1, Math.round(t / data.dt) - 1));
+  return data.ticks[i];
+}
+
+// ── 카메라 경로 ────────────────────────────────────────────────────
+// [영상 시각, 위치, 바라보는 점, 화각, 기체 확대 배율]
+function cameraAt(T, target, heading) {
+  const f35 = OWN[1], f16 = OWN[0], ty = target[1];
+  // 표적 바로 앞에서 돌아보는 자리: 진행 방향 앞쪽 70 m, 옆으로 30 m, 위로 8 m
+  const fwd = [Math.cos(heading), Math.sin(heading)], side = [Math.sin(heading), -Math.cos(heading)];
+  const near = (ahead, aside, up) => [target[0] + fwd[0] * ahead + side[0] * aside, target[1] + fwd[1] * ahead + side[1] * aside, target[2] + up];
+  const chase16 = (back, up) => [[f16[0] - back * 0.22, f16[1] - back, up], [f16[0] + 12, 300, -6]];
+  const keys = [
+    // Su-35가 카메라 쪽으로 다가와 머리 위를 지나간다
+    [0, near(260, 5, -6), near(0, 0, 0), 11, 1],
+    [3.4, near(55, 10, -5), near(0, 0, 0), 36, 1],
+    [4.6, near(-30, 16, 5), near(6, 0, 0), 40, 1],
+    [6.4, near(-110, 22, 12), near(10, 0, 0), 40, 1],
+    // 넓은 화면: 195 km 떨어진 F-16
+    [9.0, [-52000, -70000, 34000], [0, 70000, 0], 42, 420],
+    [10.6, [-40000, -62000, 30000], [0, 70000, 0], 42, 420],
+    // F-16 뒤에서
+    [12.4, ...chase16(40, 9.5), 48, 1],
+    [17.4, ...chase16(46, 12), 48, 1],
+    // F-35가 뒤에서 들어온다
+    [18.8, [f16[0] - 8, -95, 38], [0, 14, 0], 50, 1],
+    [21.2, [f16[0] - 2, -88, 34], [2, 14, 0], 50, 1],
+    [22.2, [f35[0] + 12, f35[1] - 44, 10], [f35[0] - 10, 300, -6], 48, 1],
+    [23.0, [f35[0] + 14, f35[1] - 46, 11], [f35[0] - 12, 300, -7], 48, 1],
+    [24.8, [-60000, -90000, 56000], [0, 60000, 0], 40, 420],
+    [31.0, [-50000, -92000, 54000], [0, 58000, 0], 40, 420],
+    [34.0, ...chase16(40, 9.5), 48, 1],
+    [42.2, ...chase16(46, 12), 48, 1],
+    [44.2, [9000, ty * 0.5 - 58000, 92000], [0, ty * 0.5, 0], 38, 260],
+    [53, [-7000, ty * 0.5 - 52000, 86000], [0, ty * 0.5, 0], 38, 260],
+  ];
+  let i = 1; while (i < keys.length - 1 && T > keys[i][0]) i++;
+  const a = keys[i - 1], b = keys[i], u = smooth((T - a[0]) / (b[0] - a[0]));
+  // 거리 차이가 수천 배라서 위치와 배율은 로그 공간에서 보간한다 (선형이면 대부분의 시간을 먼 곳에서 보낸다)
+  const la = Math.hypot(...sub(a[1], a[2])), lb = Math.hypot(...sub(b[1], b[2]));
+  const look = lerp3(a[2], b[2], la > lb ? smooth(u) : 1 - smooth(1 - u));
+  const dir = norm(lerp3(norm(sub(a[1], a[2])), norm(sub(b[1], b[2])), u));
+  const dist = Math.exp(lerp(Math.log(la), Math.log(lb), u));
+  const pos = [look[0] + dir[0] * dist, look[1] + dir[1] * dist, Math.max(look[2] + dir[2] * dist, 6)];
+  return { pos, look, fov: lerp(a[3], b[3], u), scale: Math.exp(lerp(Math.log(a[4]), Math.log(b[4]), u)) };
+}
+
+// ── 배경: 하늘, 별, 지면 격자 ──────────────────────────────────────
+const STARS = Array.from({ length: 260 }, (_, i) => {
+  const h = (n) => { const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const az = h(1) * Math.PI * 2, el = Math.asin(h(2) * 0.9 + 0.02);
+  return [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el), 0.5 + h(3) * 1.3, 0.25 + h(4) * 0.6];
+});
+function drawSky(simT) {
+  // 지평선의 화면 높이: 카메라에서 수평으로 아주 먼 지면의 점
+  const fh = norm([cam.f[0], cam.f[1], 0]);
+  const hp = project([cam.pos[0] + fh[0] * 4e6, cam.pos[1] + fh[1] * 4e6, GROUND_Z]);
+  const hy = hp ? Math.max(-200, Math.min(H + 200, hp[1])) : (cam.f[2] > 0 ? H + 200 : -200);
+  const sky = ctx.createLinearGradient(0, hy - 900, 0, hy);
+  sky.addColorStop(0, "#02040a"); sky.addColorStop(0.55, "#071226"); sky.addColorStop(0.88, "#16294a");
+  sky.addColorStop(0.97, "#5a4b5e"); sky.addColorStop(1, "#b97a52");
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, Math.max(0, hy));
+  const sea = ctx.createLinearGradient(0, hy, 0, hy + 700);
+  sea.addColorStop(0, "#1a2233"); sea.addColorStop(0.08, "#0a111c"); sea.addColorStop(1, "#04070c");
+  ctx.fillStyle = sea; ctx.fillRect(0, hy, W, H - hy);
+  for (const [x, y, z, size, a] of STARS) {
+    const p = project([cam.pos[0] + x * 1e7, cam.pos[1] + y * 1e7, cam.pos[2] + z * 1e7]);
+    if (!p || p[1] > hy - 30) continue;
+    ctx.fillStyle = `rgba(210,225,255,${a * clamp01((hy - 30 - p[1]) / 260)})`;
+    ctx.fillRect(p[0], p[1], size, size);
+  }
+  // 지면 격자 (20 km 간격). 자기 전투기가 앞으로 날아가므로 격자가 뒤로 흐른다.
+  const STEP = 20000, scroll = (data.ownSpeed * simT) % STEP;
+  ctx.lineWidth = 1;
+  for (let k = -16; k <= 16; k++) {
+    ctx.strokeStyle = "rgba(90,140,190,.16)"; ctx.beginPath();
+    for (let j = -6; j < 22; j++) line3([k * STEP, j * STEP - scroll, GROUND_Z], [k * STEP, (j + 1) * STEP - scroll, GROUND_Z]);
+    ctx.stroke();
+  }
+  for (let j = -6; j <= 22; j++) {
+    ctx.strokeStyle = `rgba(90,140,190,${0.16 * clamp01(1.2 - Math.abs(j) / 22)})`; ctx.beginPath();
+    for (let k = -16; k < 16; k++) line3([k * STEP, j * STEP - scroll, GROUND_Z], [(k + 1) * STEP, j * STEP - scroll, GROUND_Z]);
+    ctx.stroke();
+  }
+}
+// 탐색 구역(±60°)과 거리 눈금을 비행 고도의 평면에 그린다. 넓은 화면에서만 보인다.
+function drawSector(alpha) {
+  if (alpha <= 0.01) return;
+  const lim = data.azLimit, at = (r, az) => [r * Math.sin(az), r * Math.cos(az), 0];
+  ctx.lineWidth = 1.2;
+  for (let r = 50000; r <= 200000; r += 50000) {
+    ctx.strokeStyle = rgba(GREEN, 0.28 * alpha); ctx.beginPath();
+    for (let i = 0; i < 40; i++) line3(at(r, lerp(-lim, lim, i / 40)), at(r, lerp(-lim, lim, (i + 1) / 40)));
+    ctx.stroke();
+    const p = project(at(r, -lim));
+    if (p) { ctx.fillStyle = rgba(GREEN, 0.7 * alpha); ctx.font = `20px ${MONO}`; ctx.textAlign = "right"; ctx.fillText(r / 1000 + " km", p[0] - 10, p[1] + 6); }
+  }
+  ctx.strokeStyle = rgba(GREEN, 0.22 * alpha); ctx.beginPath();
+  for (const az of [-lim, 0, lim]) line3([0, 0, 0], at(200000, az));
+  ctx.stroke();
+}
+
+// ── 기체 모형 (단순한 저다각형. 실제 기체의 정밀한 형상이 아니다) ──
+// 좌표: x 오른쪽, y 기수 방향, z 위. 단위 m.
+function airframe({ twinTail, canards }) {
+  const faces = [], add = (pts, shade) => faces.push({ pts, shade });
+  const mirror = (pts) => pts.map(([x, y, z]) => [-x, y, z]);
+  const both = (pts, shade) => { add(pts, shade); add(mirror(pts), shade); };
+  both([[0, 9.5, 0], [1.3, 2, 0], [0, 1.5, 1.3]], 1.0);              // 기수 윗면
+  both([[1.3, 2, 0], [1.0, -8, 0], [0, -7.5, 0.9], [0, 1.5, 1.3]], 0.92); // 동체 윗면
+  both([[0, 9.5, 0], [1.3, 2, 0], [0, 2, -0.7]], 0.5);                // 기수 아랫면
+  both([[1.3, 2, 0], [1.0, -8, 0], [0, -8, -0.7], [0, 2, -0.7]], 0.45);   // 동체 아랫면
+  both([[1.3, 3.2, 0], [5.8, -4.2, 0], [5.6, -5.4, 0], [1.1, -5.4, 0]], 0.82); // 주날개
+  both([[1.0, -6.2, 0], [3.4, -8.6, 0], [3.2, -9.2, 0], [1.0, -8.8, 0]], 0.78); // 수평 꼬리
+  if (canards) both([[1.2, 5.2, 0.15], [3.1, 3.4, 0.15], [1.2, 3.1, 0.15]], 0.8);
+  if (twinTail) both([[1.0, -4.4, 0.5], [2.1, -8.4, 3.3], [1.9, -9.0, 3.3], [1.1, -8.6, 0.5]], 0.66);
+  else add([[0, -3.6, 0.9], [0, -8.4, 4.0], [0, -9.2, 4.0], [0, -8.4, 0.8]], 0.66);
+  add([[0.35, 4.2, 0.95], [0, 6.2, 0.7], [-0.35, 4.2, 0.95], [0, 2.4, 1.25]], 0.25); // 조종석 덮개
+  return faces;
+}
+const MODELS = {
+  f16: { faces: airframe({ twinTail: false, canards: false }), tint: [168, 176, 186] },
+  f35: { faces: airframe({ twinTail: true, canards: false }), tint: [118, 128, 142] },
+  su33: { faces: airframe({ twinTail: true, canards: true }), tint: [150, 172, 190] },
+};
+// heading: 기수 방향의 수학 각도 (동쪽 0, 반시계 +)
+function drawAircraft(model, pos, heading, scale, glow) {
+  const c = Math.cos(heading - Math.PI / 2), s = Math.sin(heading - Math.PI / 2);
+  const world = ([x, y, z]) => [pos[0] + (x * c - y * s) * scale, pos[1] + (x * s + y * c) * scale, pos[2] + z * scale];
+  const drawn = model.faces.map((f) => {
+    const pts = f.pts.map(world);
+    return { pts, shade: f.shade, depth: toCam(pts[0])[2] + toCam(pts[2])[2] };
+  }).sort((a, b) => b.depth - a.depth);
+  for (const f of drawn) {
+    if (!poly3(f.pts)) continue;
+    const k = f.shade;
+    ctx.fillStyle = `rgb(${model.tint[0] * k | 0},${model.tint[1] * k | 0},${model.tint[2] * k | 0})`;
+    ctx.fill(); ctx.strokeStyle = "rgba(10,14,20,.55)"; ctx.lineWidth = 1; ctx.stroke();
+  }
+  // 엔진 불빛
+  const tail = project(world([0, -8.6, 0]));
+  if (tail && glow) {
+    const r = Math.max(3, Math.min(34, 1.5 * scale * cam.s / tail[2]));
+    const g = ctx.createRadialGradient(tail[0], tail[1], 0, tail[0], tail[1], r * 1.8);
+    g.addColorStop(0, "rgba(255,215,160,.9)"); g.addColorStop(0.35, "rgba(255,140,60,.35)"); g.addColorStop(1, "rgba(255,120,40,0)");
+    ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(tail[0], tail[1], r * 1.8, 0, 7); ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+  }
+}
+
+// 엔진 불빛: 기체 꼬리의 노즐 위치에 그린다. offsets는 기체 좌표(오른쪽 x, 기수 y)의 노즐 위치 [m].
+function drawEngineGlow(pos, heading, scale, offsets) {
+  const c = Math.cos(heading - Math.PI / 2), s = Math.sin(heading - Math.PI / 2);
+  if ((cam.pos[0] - pos[0]) * Math.cos(heading) + (cam.pos[1] - pos[1]) * Math.sin(heading) > 0) return;
+  for (const [x, y] of offsets) {
+    const p = project([pos[0] + (x * c - y * s) * scale, pos[1] + (x * s + y * c) * scale, pos[2]]);
+    if (!p) continue;
+    const r = Math.max(2.5, Math.min(26, 0.9 * scale * cam.s / p[2]));
+    const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], r * 2);
+    g.addColorStop(0, "rgba(255,225,180,.95)"); g.addColorStop(0.35, "rgba(255,140,60,.4)"); g.addColorStop(1, "rgba(255,120,40,0)");
+    ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], r * 2, 0, 7); ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+  }
+}
+// 3D 모형의 이름, 저다각형 대체 모형, 노즐 위치
+const AIRFRAMES = {
+  f16: { fallback: () => MODELS.f16, nozzles: [[0, -7.3]] },
+  f35: { fallback: () => MODELS.f35, nozzles: [[0, -7.6]] },
+  su35: { fallback: () => MODELS.su33, nozzles: [[-1.05, -9.6], [1.05, -9.6]] },
+};
+
+// ── 레이더 빔 ──────────────────────────────────────────────────────
+// 방위각 az(기수 기준, 오른쪽 +)를 중심으로 폭 width인 수평 부채꼴. 멀어질수록 옅어진다.
+function drawFan(origin, az, width, color, alpha) {
+  const R = 215000, STEPS = 7;
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < STEPS; i++) {
+    const r0 = R * (i / STEPS) ** 1.6, r1 = R * ((i + 1) / STEPS) ** 1.6;
+    const at = (r, a) => [origin[0] + r * Math.sin(a), origin[1] + r * Math.cos(a), origin[2]];
+    if (!poly3([at(r0, az - width / 2), at(r1, az - width / 2), at(r1, az + width / 2), at(r0, az + width / 2)])) continue;
+    ctx.fillStyle = rgba(color, alpha * (1 - i / STEPS) ** 1.3); ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+}
+// 레이더는 기수에 있다. 빔은 화면에 그려진 기체의 기수에서 나온다.
+const noseOf = (name, pos, scale) => [pos[0], pos[1] + 0.46 * ((window.aircraft3d && window.aircraft3d.lengths[name]) || 15) * scale, pos[2]];
+// 기계식 안테나의 빔 방위각. 실제 속도는 초당 60°로, 구역을 한 번 쓰는 데 2초가 걸린다.
+// 시간을 빨리 감는 구간에서 기록 그대로 그리면 빔이 한 프레임에 구역을 몇 번씩 지나가 AESA처럼 튀어 보인다.
+// 그래서 빨리 감는 동안에는 화면 시간 기준으로 실제 속도의 쓸기를 그린다 (탐지 순간과는 맞지 않는다).
+function mechanicalAz(recorded, rate, T, lag, phase) {
+  if (rate <= 1.5) return recorded(lag);
+  const lim = data.azLimit, u = ((((T - lag + phase) / 2) % 2) + 2) % 2;
+  return u < 1 ? -lim + 2 * lim * u : lim - 2 * lim * (u - 1);
+}
+function drawBeams(idx, simT, rate, T, origins) {
+  const color = idx ? AESA : MECH, origin = origins[idx];
+  if (idx === 0) {
+    // 기계식: 연속으로 움직이는 빔과 잔광. 빔 색은 레이더마다 다르다 (F-16 노랑, F-35 파랑)
+    for (let k = 6; k >= 0; k--) drawFan(origin, mechanicalAz((lag) => tickAt(simT - lag)[3], rate, T, k * 0.07, 0), 0.045, MECH, 0.3 * (1 - k / 7));
+  } else {
+    // AESA: 빔이 칸 단위로, 임의의 순서로 건너뛴다
+    const STEP = 4 * Math.PI / 180;
+    // 기록된 방위각이 이미 임의 순서로 건너뛴다. 방금 비춘 칸 몇 개를 옅게 남긴다.
+    for (let k = 3; k >= 0; k--) drawFan(origin, (Math.floor(tickAt(simT - k * 0.05)[5] / STEP) + 0.5) * STEP, STEP, AESA, 0.36 * (1 - k / 4.5));
+    // 확인·추적 빔: 영상 시간으로 0.35초 동안 보인다
+    ctx.globalCompositeOperation = "lighter";
+    for (const [t, x, y, hit] of data.beams[1]) {
+      const age = T - simToVideo(t);
+      if (age < 0 || age > 0.35) continue;
+      const a = project(origin), b = project([x, y, 1000]);
+      if (!a || !b) continue;
+      const alpha = (1 - age / 0.35) * Math.min(1, 0.25 + 0.75 / Math.max(1, rate / 3));
+      ctx.strokeStyle = hit ? rgba(AESA, 0.95 * alpha) : `rgba(255,107,107,${0.9 * alpha})`;
+      ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.lineWidth = 9; ctx.strokeStyle = hit ? rgba(AESA, 0.22 * alpha) : `rgba(255,107,107,${0.2 * alpha})`; ctx.stroke();
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+  // 기계식 빔이 표적을 지나갔지만 탐지하지 못한 순간: 옅은 회색 고리 (실제 속도 구간에서만)
+  if (idx === 0 && rate <= 1.5 && simT < data.join.t) {
+    const tg = tickAt(simT);
+    for (const t of data.passes) {
+      const age = T - simToVideo(t);
+      if (age < 0 || age > 1.1 || data.detections[0].some((d) => Math.abs(d[0] - t) < 0.06)) continue;
+      const p = project([tg[0], tg[1], 1000]); if (!p || p[2] < 3000) continue;
+      const u = age / 1.1;
+      ctx.strokeStyle = `rgba(200,205,210,${0.75 * (1 - u)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], p[1], 10 + 26 * u, 0, 7); ctx.stroke();
+      text(L("탐지 실패", "no detection"), p[0], p[1] + 62, 20, `rgba(200,205,210,${0.85 * (1 - u)})`, "center", 500);
+    }
+  }
+  // 탐지 순간의 번쩍임 (영상 시간으로 0.9초)
+  const tgt = tickAt(simT), closeUp = Math.hypot(cam.pos[0] - tgt[0], cam.pos[1] - tgt[1]) < 2000;
+  for (const [t, x, y] of closeUp ? [] : data.detections[idx]) {
+    const age = T - simToVideo(t);
+    if (age < 0 || age > 0.9) continue;
+    const p = project([x, y, 1000]); if (!p) continue;
+    const u = age / 0.9;
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = rgba(color, 0.9 * (1 - u)); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p[0], p[1], 8 + 46 * u, 0, 7); ctx.stroke();
+    ctx.fillStyle = rgba([255, 255, 255], 0.9 * (1 - u) ** 2); ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, 7); ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+  }
+}
+// 트랙: 화면 고정 크기의 사각 괄호와 ±σ 원
+function drawTrack(idx, track, wide) {
+  if (!track) return;
+  const color = track[3] ? (idx ? AESA : MECH) : [170, 185, 180];
+  const pos = [track[0], track[1], 1000], p = project(pos); if (!p) return;
+  // ±σ 원: 수평면 위의 원을 그린다. 실제 크기로는 보이지 않으므로 넓은 화면에서 키운다.
+  const radius = track[2] * lerp(1, SIGMA_EXAGGERATION, wide);
+  ctx.beginPath();
+  for (let i = 0; i <= 48; i++) {
+    const a = i / 48 * Math.PI * 2, q = project([pos[0] + radius * Math.cos(a), pos[1] + radius * Math.sin(a), pos[2]]);
+    if (!q) continue; i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]);
+  }
+  ctx.fillStyle = rgba(color, 0.12); ctx.fill(); ctx.strokeStyle = rgba(color, 0.8); ctx.lineWidth = 1.5; ctx.stroke();
+  const s = 20 + idx * 9, g = 9;
+  ctx.strokeStyle = rgba(color, 1); ctx.lineWidth = 2.5; ctx.beginPath();
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    ctx.moveTo(p[0] + sx * s, p[1] + sy * (s - g)); ctx.lineTo(p[0] + sx * s, p[1] + sy * s); ctx.lineTo(p[0] + sx * (s - g), p[1] + sy * s);
+  }
+  ctx.stroke();
+}
+
+// ── 글자 ───────────────────────────────────────────────────────────
+function text(str, x, y, size, color, align = "left", weight = 500, font = FONT) {
+  ctx.font = `${weight} ${size}px ${font}`; ctx.textAlign = align; ctx.textBaseline = "alphabetic";
+  // 가운데 정렬한 긴 문장이 화면 밖으로 나가지 않게 한다
+  if (align === "center") { const w = ctx.measureText(str).width; if (w > 1700) ctx.font = `${weight} ${Math.floor(size * 1700 / w)}px ${font}`; }
+  ctx.shadowColor = "rgba(0,0,0,.85)"; ctx.shadowBlur = 12; ctx.fillStyle = color; ctx.fillText(str, x, y); ctx.shadowBlur = 0;
+}
+const BAR = 104; // 위아래 검은 띠
+function drawHud(T, simT, rate, tick, wide) {
+  const range = Math.hypot(tick[0], tick[1]), [m, a] = data.marks;
+  // 오른쪽 위: 표적 거리와 시간 배속
+  const hudA = fade(T, 1.0, 48.0, 0.6), rowA = hudA * clamp01((T - 10.8) / 0.6);
+  text(L("표적 거리", "Target range"), W - 70, BAR + 56, 24, `rgba(160,185,180,${hudA})`, "right");
+  text((range / 1000).toFixed(0) + " km", W - 70, BAR + 112, 58, `rgba(255,255,255,${hudA})`, "right", 600, MONO);
+  if (rate > 1.6) text(L("시간 ×", "Time ×") + rate.toFixed(0), W - 70, BAR + 150, 24, `rgba(255,255,255,${0.75 * hudA})`, "right", 500, MONO);
+  // 왼쪽 위: 두 레이더의 상태
+  const count = (idx) => data.detections[idx].filter((d) => d[0] <= simT).length;
+  const status = (idx, mark) => simT >= (mark.confirm ? mark.confirm.t : 1e9) && tick[4 + idx * 2] && tick[4 + idx * 2][3]
+    ? L(`추적 중 · 측정 ${count(idx)}회`, `Tracking · ${count(idx)} measurements`) : tick[4 + idx * 2] ? L("탐지 · 확인 중", "Detected · confirming") : count(idx) ? L("탐지했지만 아직 트랙이 없다", "Detected, no track yet") : L("탐색 중", "Searching");
+  const passed = data.passes.filter((t) => t <= simT).length;
+  const st16 = count(0) ? status(0, m) : L(`탐색 중 · 빔 통과 ${passed}회 · 탐지 0회`, `Searching · ${passed} passes · 0 detections`);
+  const st35 = simT < data.join.t ? (T < JOIN_T ? L("아직 합류하지 않았다", "Not here yet") : L("합류 중", "Joining")) : status(1, a);
+  const rows = [[L("구형 F-16 · 기계식", "Old F-16 · mechanical"), MECH, st16], ["F-35 · AESA", AESA, st35]];
+  rows.forEach(([name, color, st], i) => {
+    const y = BAR + 60 + i * 74, al = rowA * (i === 1 && T < JOIN_T ? 0.45 : 1);
+    ctx.fillStyle = rgba(color, al); ctx.fillRect(70, y - 26, 6, 56);
+    text(name, 92, y - 2, 30, rgba(color, al), "left", 600);
+    text(st, 92, y + 26, 24, `rgba(215,230,225,${al})`, "left", 400);
+  });
+  if (wide > 0.5) text(L(`원은 ±σ를 ${SIGMA_EXAGGERATION}배로 키워 그렸다 · Su-35는 실제 위치`, `Circles show ±σ enlarged ×${SIGMA_EXAGGERATION} · Su-35 is the true position`), 70, H - BAR - 26, 20, `rgba(160,185,180,${hudA * (wide - 0.5) * 2})`);
+
+  // 자막
+  for (const [t0, t1, str, color] of captions) {
+    const al = fade(T, t0, t1, 0.35); if (al <= 0) continue;
+    // 긴 자막은 화면 폭에 맞게 글자를 줄인다
+    const full = (ctx.font = `600 40px ${FONT}`, ctx.measureText(str).width), size = Math.floor(40 * Math.min(1, 1560 / full));
+    const tw = (ctx.font = `600 ${size}px ${FONT}`, ctx.measureText(str).width);
+    ctx.fillStyle = `rgba(0,0,0,${0.45 * al})`; ctx.fillRect(W / 2 - tw / 2 - 30, H - BAR - 122, tw + 60, 66);
+    ctx.fillStyle = rgba(color, al); ctx.fillRect(W / 2 - tw / 2 - 30, H - BAR - 122, 5, 66);
+    text(str, W / 2, H - BAR - 76 - (40 - size) / 3, size, `rgba(255,255,255,${al})`, "center", 600);
+  }
+  // 제목
+  const ta = fade(T, 7.2, 10.6, 0.7);
+  if (ta > 0) {
+    text(L("표적 하나, 레이더 둘", "One Target, Two Radars"), W / 2, H / 2 - 10, 92, `rgba(255,255,255,${ta})`, "center", 700);
+    text(L("칼만 필터 추적 시뮬레이션", "A Kalman filter tracking simulation"), W / 2, H / 2 + 56, 34, `rgba(200,220,215,${ta})`, "center", 400);
+    text(L("탐지 거리와 주사 속도는 설명을 위해 가정한 값이며 실제 장비의 성능이 아니다", "Detection ranges and scan rates are illustrative assumptions, not real equipment performance"), W / 2, H / 2 + 104, 24, `rgba(160,185,180,${ta})`, "center", 400);
+  }
+  // 마지막 장면: 결과 정리
+  const ea = clamp01((T - 48.2) / 1.2);
+  if (ea > 0) {
+    ctx.fillStyle = `rgba(2,5,9,${0.86 * ea})`; ctx.fillRect(0, 0, W, H);
+    const row = (y, name, color, first, confirm) => {
+      text(name, 420, y, 38, rgba(color, ea), "left", 600);
+      text((first.range / 1000).toFixed(0) + " km", 1080, y, 46, `rgba(255,255,255,${ea})`, "right", 600, MONO);
+      text((confirm.range / 1000).toFixed(0) + " km", 1500, y, 46, `rgba(255,255,255,${ea})`, "right", 600, MONO);
+    };
+    text(L(`이번 회차 · F-35는 표적이 ${(data.join.range / 1000).toFixed(0)} km까지 왔을 때 합류했다`, `This run · the F-35 joined when the target was ${(data.join.range / 1000).toFixed(0)} km away`), 420, 300, 26, `rgba(160,185,180,${ea})`);
+    text(L("첫 탐지", "First detection"), 1080, 360, 26, `rgba(160,185,180,${ea})`, "right");
+    text(L("트랙 확정", "Track confirmed"), 1500, 360, 26, `rgba(160,185,180,${ea})`, "right");
+    row(430, "F-35 · AESA", AESA, a.first, a.confirm);
+    row(505, L("구형 F-16 · 기계식", "Old F-16 · mechanical"), MECH, m.first, m.confirm);
+    text(L(`둘이 처음부터 함께 탐색한 300회의 평균 트랙 확정 거리: AESA ${AVERAGES.aesa} km · 기계식 ${AVERAGES.mech} km`, `Average confirmation range over 300 runs with both searching from the start: AESA ${AVERAGES.aesa} km · mechanical ${AVERAGES.mech} km`), W / 2, 620, 30, `rgba(215,230,225,${ea})`, "center", 400);
+    text(L("얼마나 멀리서 탐지하는지는 레이더의 감도가 정한다", "How far a radar detects depends on its sensitivity."), W / 2, 700, 40, `rgba(255,255,255,${ea})`, "center", 700);
+    text(L("탐지를 얼마나 빨리 트랙으로 만드는지는 빔을 쓰는 방법이 정한다", "How fast a detection becomes a track depends on how it uses its beam."), W / 2, 756, 40, `rgba(255,255,255,${ea})`, "center", 700);
+    text(L("모든 성능 수치는 설명을 위해 가정한 값 · Rust로 만든 칼만 필터 추적기의 시뮬레이션 기록을 재생한 영상", "All performance figures are illustrative assumptions · Replay of a simulation run by a Kalman-filter tracker written in Rust"), W / 2, 826, 22, `rgba(160,185,180,${ea})`, "center", 400);
+    if (window.aircraft3d) text(L("3D 모형", "3D models") + ": F-16, F-35, Su-35 by bohmerang (Sketchfab) · CC BY-NC-SA 4.0", W / 2, 862, 22, `rgba(160,185,180,${ea})`, "center", 400);
+  }
+  // 위아래 검은 띠, 처음과 끝의 암전
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, BAR); ctx.fillRect(0, H - BAR, W, BAR);
+  const black = Math.max(1 - clamp01(T / 0.8), clamp01((T - (DURATION - 0.8)) / 0.8));
+  if (black > 0) { ctx.fillStyle = `rgba(0,0,0,${black})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// ── 한 프레임 ──────────────────────────────────────────────────────
+function draw(T) {
+  T = Math.max(0, Math.min(DURATION, T));
+  const simT = videoToSim(T), rate = timeRate(T), tick = tickAt(simT);
+  const target = [tick[0], tick[1], 1000];
+  const shot = cameraAt(T, target, tick[2]);
+  setCamera(shot.pos, shot.look, shot.fov);
+  const wide = clamp01(Math.log(shot.scale) / Math.log(200));   // 0 = 추격 시점, 1 = 넓은 화면
+
+  ctx.clearRect(0, 0, W, H);
+  drawSky(simT);
+  drawSector(wide);
+  // 넓은 화면에서는 기체가 점처럼 작아지지 않도록 배율을 키우고 편대 간격도 벌린다
+  const big = Math.max(1, shot.scale) * lerp(1, 1.8, wide);
+  const own = [0, 1].map((idx) => [OWN[idx][0] * Math.max(1, big * 0.75), OWN[idx][1], OWN[idx][2]]);
+  // F-35는 JOIN_T부터 뒤쪽 오른편에서 들어와 4초 동안 편대 자리로 온다
+  const joined = T >= JOIN_T, away = 1 - smooth((T - JOIN_T - 0.2) / 3.6);
+  own[1] = [own[1][0] + 20 * away * big, own[1][1] - 120 * away * big, own[1][2] + 26 * away * big];
+  const noses = [noseOf("f16", own[0], big), noseOf("f35", own[1], big)];
+  drawBeams(0, simT, rate, T, noses); if (simT >= data.join.t) drawBeams(1, simT, rate, T, noses);
+
+  // 기체 세 대: 표적(참값)과 자기 편 두 대. 넓은 화면에서는 보이도록 크게 그리고 편대 간격도 벌린다.
+  // 넓은 화면에서는 기체가 점처럼 작아지지 않도록 배율을 더 키운다
+  const items = [
+    { name: "su35", pos: target, heading: tick[2], scale: big },
+    { name: "f16", pos: own[0], heading: Math.PI / 2, scale: big },
+  ];
+  if (joined) items.push({ name: "f35", pos: own[1], heading: Math.PI / 2, scale: big });
+  if (window.aircraft3d) {
+    ctx.drawImage(window.aircraft3d.render(cam, shot.fov, items), 0, 0);
+  } else {
+    // 3D 모형이 없을 때: 멀리 있는 것부터 저다각형 모형으로 그린다
+    for (const it of [...items].sort((p, q) => toCam(q.pos)[2] - toCam(p.pos)[2])) {
+      drawAircraft(AIRFRAMES[it.name].fallback(), it.pos, it.heading, it.scale * 1.4, false);
+    }
+  }
+  for (const it of items) drawEngineGlow(it.pos, it.heading, it.scale, AIRFRAMES[it.name].nozzles);
+
+  // 표적은 추격 시점에서 너무 멀어 점으로만 보인다. 위치를 알 수 있게 표시한다.
+  const tp = project(target);
+  if (tp) {
+    ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.beginPath(); ctx.arc(tp[0], tp[1], 2.2, 0, 7); ctx.fill();
+    text("Su-35", tp[0] + 44, tp[1] - 30, 22, "rgba(255,255,255,.85)", "left", 500);
+  }
+  drawTrack(0, tick[4], wide); drawTrack(1, tick[6], wide);
+  [["F-16", MECH], ["F-35", AESA]].forEach(([name, color], idx) => {
+    const lp = project([own[idx][0], own[idx][1], own[idx][2] + 5 * big]);
+    if (lp && wide > 0.3 && (idx === 0 || joined)) text(name, lp[0], lp[1] - 14, 22, rgba(color, wide), "center", 600);
+  });
+  drawHud(T, simT, rate, tick, wide);
+}
+
+// ── 재생 ───────────────────────────────────────────────────────────
+// 촬영용: 프레임 번호를 받아 그리고 JPEG 데이터를 돌려준다.
+window.filmFrame = (i) => { draw(i / FPS); return canvas.toDataURL("image/jpeg", 0.92); };
+window.ready = false;
+
+(async () => {
+  data = await (await fetch("/cinematic-data")).json();
+  buildWarp();
+  // 3D 모형을 읽거나 읽기에 실패할 때까지 기다린다
+  await new Promise((resolve) => { const wait = () => (window.aircraft3dSettled ? resolve() : setTimeout(wait, 50)); wait(); });
+  window.ready = true;
+  if (new URLSearchParams(location.search).has("film")) { draw(0); return; } // 촬영 중에는 스스로 재생하지 않는다
+  let playing = true, T = 0, last = performance.now();
+  const seek = document.getElementById("seek"), play = document.getElementById("play");
+  play.onclick = () => { playing = !playing; play.textContent = playing ? "일시정지" : "재생"; };
+  seek.oninput = () => { T = +seek.value; draw(T); };
+  const loop = (now) => {
+    if (playing) { T = (T + (now - last) / 1000) % (DURATION + 1.5); seek.value = T; draw(T); }
+    last = now; requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>칼만 레이더: 다중 표적</title>
+<style>
+  :root {
+    --bg: #070b0d; --panel: #0d1417; --line: #1c2a2e; --text: #cfe3dc; --dim: #6f8a84;
+    --scope: #37d67a; --mech: #ffc145; --lock: #ff8a5c; --aesa: #5cc8ff; --det: #b9f6d0; --miss: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 12.5px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK KR", monospace;
+    display: grid; grid-template-rows: auto 1fr auto; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+    padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  h1 { font-size: 14px; letter-spacing: .14em; margin: 0; color: var(--scope); font-weight: 600; }
+  .sub { color: var(--dim); white-space: nowrap; }
+  .sub b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  header a { color: var(--dim); }
+  .nav { margin-left: auto; display: flex; gap: 14px; }
+  button {
+    font: inherit; color: var(--dim); background: var(--panel); border: 1px solid var(--line);
+    padding: 2px 10px; cursor: pointer; margin-left: -1px;
+  }
+  button.on { color: #fff; border-color: #fff; position: relative; }
+  #restart { margin-left: 0; border-radius: 3px; color: var(--text); }
+  main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); min-height: 0; }
+  section { background: var(--bg); display: grid; grid-template-rows: minmax(0, 1fr) auto auto; min-height: 0; min-width: 0; position: relative; }
+  .tag { position: absolute; left: 12px; top: 8px; font-weight: 600; letter-spacing: .05em; pointer-events: none; }
+  .tag small { color: var(--dim); font-weight: 400; letter-spacing: 0; margin-left: 8px; }
+  .badge { position: absolute; right: 12px; top: 8px; padding: 2px 10px; border: 1px solid currentColor; border-radius: 3px; font-weight: 600; }
+  .mech { color: var(--mech); } .lock { color: var(--lock); } .aesa { color: var(--aesa); }
+  .board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); }
+  .cell { border: 1px solid var(--line); border-radius: 3px; padding: 4px 8px; color: var(--dim); white-space: nowrap; overflow: hidden; }
+  .cell b { display: block; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .cell.on { border-color: currentColor; }
+  .cell.on b { color: inherit; }
+  .cell.off b { color: var(--miss); }
+  .note { padding: 0 14px 8px; color: var(--dim); min-height: 2.9em; }
+  canvas { width: 100%; height: 100%; display: block; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 14px; padding: 6px 14px 10px; border-top: 1px solid var(--line); }
+  .facts div { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .facts b { display: block; color: var(--text); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+  footer { padding: 6px 16px; border-top: 1px solid var(--line); background: var(--panel); color: var(--dim); }
+  @media (max-width: 1000px) { body { overflow: auto; } main { grid-template-columns: 1fr; } section { min-height: 640px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>KALMAN RADAR</h1>
+  <span class="sub">다중 표적 · <b id="sRun">–</b>회차</span>
+  <span class="sub">시각 <b id="sTime">–</b></span>
+  <span class="sub">가장 가까운 표적 <b id="sRange">–</b></span>
+  <span class="sub" id="speedSeg">배속
+    <button data-s="1" style="margin-left:8px">×1</button><button data-s="4">×4</button><button data-s="8" class="on">×8</button><button data-s="16">×16</button>
+  </span>
+  <button id="restart">다시 시작</button>
+  <span class="nav"><a href="/intercept">접근 표적 탐지</a><a href="/cinematic">시네마틱 재생</a><a href="/">레이더 비교 화면</a><a href="/classic">단일 레이더</a></span>
+</header>
+<main>
+  <section>
+    <div class="tag mech">기계식 · 탐색하며 추적 (TWS)</div>
+    <div class="badge" id="badge0"></div>
+    <canvas id="scope0"></canvas>
+    <div><div class="board mech" id="board0"></div><div class="note">안테나가 구역 전체를 계속 쓴다. 네 대를 모두 보지만, 한 표적을 다시 보기까지 4초가 걸린다.</div></div>
+    <div class="facts" id="facts0"></div>
+  </section>
+  <section>
+    <div class="tag lock">기계식 · 단일 표적 추적 (STT)</div>
+    <div class="badge" id="badge1"></div>
+    <canvas id="scope1"></canvas>
+    <div><div class="board lock" id="board1"></div><div class="note">첫 트랙이 확정되면 안테나를 그 표적에 고정한다. 그 표적은 0.1초마다 갱신되지만, 탐색을 멈추므로 나머지는 보이지 않는다.</div></div>
+    <div class="facts" id="facts1"></div>
+  </section>
+  <section>
+    <div class="tag aesa">AESA · 탐색과 추적을 동시에</div>
+    <div class="badge" id="badge2"></div>
+    <canvas id="scope2"></canvas>
+    <div><div class="board aesa" id="board2"></div><div class="note">빔을 순간적으로 옮길 수 있어 탐색 빔 사이사이에 추적 빔을 보낸다. 탐색을 계속하면서 네 대를 모두 필요한 만큼 자주 갱신한다.</div></div>
+    <div class="facts" id="facts2"></div>
+  </section>
+</main>
+<footer>
+  레이더 세 대가 같은 위치에서 같은 표적 네 대를 본다고 가정한 교육용 시뮬레이션. 탐지 거리와 주사 속도는 설명용 가정값이며 실제 장비 성능이 아니다.
+  흰 기체 = 참값(레이더는 모른다) · 옅은 점 = 측정값 · 색 사각형 = 칼만 필터의 트랙 · 선 = 추적 빔
+</footer>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const COLOR = [css("--mech"), css("--lock"), css("--aesa")];
+const RGB = ["255,193,69", "255,138,92", "92,200,255"];
+const DIM = css("--dim"), TEXT = css("--text");
+const FONT = '11px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+
+let state = null, speed = 8, pendingRestart = false;
+const sweepTrail = [[], [], []];
+
+async function poll() {
+  try {
+    const q = "/multi-state?speed=" + speed + (pendingRestart ? "&restart=1" : "");
+    pendingRestart = false;
+    state = await (await fetch(q, { cache: "no-store" })).json();
+    const now = performance.now();
+    state.radars.forEach((s, i) => {
+      sweepTrail[i].push([now, s.beamAz]);
+      while (sweepTrail[i].length && now - sweepTrail[i][0][0] > 220) sweepTrail[i].shift();
+    });
+    updateText();
+  } catch (e) { /* 서버가 꺼지면 마지막 화면을 유지한다 */ }
+  setTimeout(poll, 50);
+}
+window.setState = (s) => { state = s; updateText(); frameOnce(); };
+
+const km = (m) => (m / 1000).toFixed(0) + " km";
+const pad = (n, w) => String(n).padStart(w, "0");
+
+function fit(canvas) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = FONT; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  return [ctx, w, h];
+}
+
+function aircraft(ctx, x, y, heading, size, stroke, fill) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(heading);
+  ctx.beginPath();
+  ctx.moveTo(0, -size); ctx.lineTo(size * 0.22, -size * 0.2); ctx.lineTo(size * 0.85, size * 0.55);
+  ctx.lineTo(size * 0.2, size * 0.45); ctx.lineTo(size * 0.38, size); ctx.lineTo(0, size * 0.8);
+  ctx.lineTo(-size * 0.38, size); ctx.lineTo(-size * 0.2, size * 0.45); ctx.lineTo(-size * 0.85, size * 0.55);
+  ctx.lineTo(-size * 0.22, -size * 0.2); ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  ctx.strokeStyle = stroke; ctx.lineWidth = 1.3; ctx.stroke();
+  ctx.restore();
+}
+
+function drawScope(idx) {
+  const [ctx, w, h] = fit($("scope" + idx));
+  if (!state) return;
+  const s = state.radars[idx], rgb = RGB[idx], color = COLOR[idx];
+  const lim = state.azLimit, R0 = state.maxRange;
+  const cx = w / 2, cy = h - 34;
+  // 표적은 정면 ±45° 안에 있으므로 그 범위가 화면에 꽉 차게 그린다 (가장자리 ±60°는 먼 거리에서 잘린다)
+  const k = Math.min((h - 70) / R0, (w / 2 - 16) / (R0 * Math.sin(0.78)));
+  const P = (x, y) => [cx + x * k, cy - y * k];
+  const polar = (r, az) => [cx + r * k * Math.sin(az), cy - r * k * Math.cos(az)];
+  const wedge = (a0, a1, r) => { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r * k, a0 - Math.PI / 2, a1 - Math.PI / 2); ctx.closePath(); };
+
+  wedge(-lim, lim, R0);
+  const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, R0 * k);
+  bg.addColorStop(0, "#0c1f17"); bg.addColorStop(1, "#07110d");
+  ctx.fillStyle = bg; ctx.fill();
+  ctx.lineWidth = 1;
+  for (let r = 25000; r <= R0; r += 25000) {
+    ctx.strokeStyle = "rgba(55,214,122,.2)";
+    ctx.beginPath(); ctx.arc(cx, cy, r * k, -lim - Math.PI / 2, lim - Math.PI / 2); ctx.stroke();
+    if (r % 50000 === 0) { const [lx, ly] = polar(r, -0.6); ctx.fillStyle = "rgba(55,214,122,.6)"; ctx.textAlign = "left"; ctx.fillText(r / 1000 + " km", lx + 2, ly + 14); }
+  }
+  ctx.textAlign = "center";
+  for (const deg of [-60, -30, 0, 30, 60]) {
+    const a = deg * Math.PI / 180, [x, y] = polar(R0, a), [tx, ty] = polar(R0 + 7000, a);
+    ctx.strokeStyle = "rgba(55,214,122,.13)"; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
+    if (tx > 14 && tx < w - 14) { ctx.fillStyle = DIM; ctx.fillText((deg > 0 ? "+" : "") + deg + "°", tx, ty + 4); }
+  }
+
+  ctx.save(); wedge(-lim, lim, R0); ctx.clip();
+  const trail = sweepTrail[idx], now = performance.now();
+  if (!s.locked) for (let i = 1; i < trail.length; i++) {
+    if (idx === 2) {
+      ctx.fillStyle = `rgba(55,214,122,${0.3 * Math.max(0, 1 - (now - trail[i][0]) / 220)})`;
+      wedge(trail[i][1] - 0.035, trail[i][1] + 0.035, R0); ctx.fill();
+      continue;
+    }
+    const a0 = Math.min(trail[i - 1][1], trail[i][1]), a1 = Math.max(trail[i - 1][1], trail[i][1]);
+    if (a1 - a0 > 1.2) continue;
+    ctx.fillStyle = `rgba(55,214,122,${0.13 * Math.max(0, 1 - (now - trail[i][0]) / 220)})`;
+    wedge(a0 - 0.012, a1 + 0.012, R0); ctx.fill();
+  }
+  if (s.locked) {
+    // 고정된 안테나: 한 방향만 계속 비춘다
+    ctx.fillStyle = `rgba(${rgb},.22)`; wedge(s.beamAz - 0.026, s.beamAz + 0.026, R0); ctx.fill();
+    ctx.strokeStyle = `rgba(${rgb},.9)`; ctx.lineWidth = 1.5;
+    const [ex, ey] = polar(R0, s.beamAz); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
+  } else {
+    const half = idx === 2 ? 0.035 : 0.012;
+    ctx.fillStyle = "rgba(140,255,190,.55)"; wedge(s.beamAz - half, s.beamAz + half, R0); ctx.fill();
+  }
+  if (idx === 2) for (const [x, y, age, hit] of s.beams) {
+    const alpha = Math.max(0, 1 - age / 0.6), [bx, by] = P(x, y);
+    ctx.strokeStyle = hit ? `rgba(${rgb},${0.9 * alpha})` : `rgba(255,107,107,${0.9 * alpha})`;
+    ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(bx, by); ctx.stroke();
+  }
+  for (const [x, y, age] of s.detections) {
+    const [dx, dy] = P(x, y);
+    ctx.fillStyle = `rgba(185,246,208,${0.8 * Math.max(0, 1 - age / 10)})`;
+    ctx.beginPath(); ctx.arc(dx, dy, 2.2, 0, 7); ctx.fill();
+  }
+  // 참값
+  state.targets.forEach((g, j) => {
+    const [gx, gy] = P(g.p[0], g.p[1]), on = s.scores[j].tracked;
+    aircraft(ctx, gx, gy, Math.PI / 2 - g.heading, 8, on ? "#fff" : "rgba(255,255,255,.55)", on ? "rgba(255,255,255,.14)" : null);
+    ctx.fillStyle = on ? "#fff" : "rgba(255,255,255,.6)"; ctx.textAlign = "left"; ctx.fillText("T" + (j + 1), gx + 11, gy - 7);
+  });
+  // 트랙
+  for (const tr of s.tracks) {
+    const [tx, ty] = P(tr.p[0], tr.p[1]);
+    if (!tr.confirmed) { ctx.strokeStyle = "rgba(160,180,175,.9)"; ctx.lineWidth = 1; ctx.strokeRect(tx - 4, ty - 4, 8, 8); continue; }
+    ctx.strokeStyle = `rgba(${rgb},.6)`; ctx.lineWidth = 1.5; ctx.beginPath();
+    tr.hist.forEach((p, i) => { const [x, y] = P(p[0], p[1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = tr.locked ? 2.4 : 1.8; ctx.strokeRect(tx - 7, ty - 7, 14, 14);
+    if (tr.locked) { ctx.beginPath(); ctx.arc(tx, ty, 13, 0, 7); ctx.stroke(); }
+    ctx.fillStyle = color; ctx.textAlign = "left"; ctx.fillText("±" + tr.sigma + " m", tx + 12, ty + 18);
+  }
+  ctx.restore();
+  aircraft(ctx, cx, cy + 8, 0, 9, color, `rgba(${rgb},.25)`);
+}
+
+function updateText() {
+  $("sRun").textContent = state.run;
+  $("sTime").textContent = pad(Math.floor(state.t / 60), 2) + ":" + pad(Math.floor(state.t % 60), 2);
+  $("sRange").textContent = km(Math.min(...state.targets.map((g) => g.range)));
+  state.radars.forEach((s, i) => {
+    const badge = $("badge" + i);
+    badge.textContent = state.finished ? "회차 종료" : s.locked ? "T" + (s.lockTarget + 1) + "에 고정 · 탐색 중지" : `추적 ${s.tracked} / ${state.targets.length}`;
+    badge.style.color = s.tracked ? COLOR[i] : DIM;
+    $("board" + i).innerHTML = state.targets.map((g, j) => {
+      const sc = s.scores[j];
+      return `<div class="cell ${sc.tracked ? "on" : "off"}">T${j + 1} · ${km(g.range)}<b>${sc.tracked ? "오차 " + sc.err + " m" : "미추적"}</b></div>`;
+    }).join("");
+    const fact = (label, value) => `<div>${label}<b>${value}</b></div>`;
+    const avg = state.avg[i];
+    $("facts" + i).innerHTML =
+      fact("지금 추적 중", s.tracked + " / " + state.targets.length) +
+      fact(`끝날 때 평균 (${state.runs}회)`, state.runs ? avg.end.toFixed(2) + "대" : "–") +
+      fact("고정 표적 오차 평균", state.runs && avg.rmse !== null ? avg.rmse + " m" : "–");
+  });
+}
+
+$("speedSeg").addEventListener("click", (e) => {
+  const v = e.target.dataset.s; if (!v) return;
+  speed = +v;
+  for (const b of $("speedSeg").querySelectorAll("button")) b.className = b.dataset.s === v ? "on" : "";
+});
+$("restart").addEventListener("click", () => { pendingRestart = true; });
+
+function frameOnce() { drawScope(0); drawScope(1); drawScope(2); }
+function frame() { frameOnce(); requestAnimationFrame(frame); }
+poll();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

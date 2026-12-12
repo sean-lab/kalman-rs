@@ -1,0 +1,8 @@
+[package]
+name = "radar_app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+kalman_rs = { path = ".." }
+nalgebra = "0.35.0"

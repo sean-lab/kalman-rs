@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>칼만 레이더: 접근 표적 탐지</title>
+<style>
+  :root {
+    --bg: #070b0d; --panel: #0d1417; --line: #1c2a2e; --text: #cfe3dc; --dim: #6f8a84;
+    --scope: #37d67a; --mech: #ffc145; --aesa: #5cc8ff; --det: #b9f6d0; --miss: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 12.5px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK KR", monospace;
+    display: grid; grid-template-rows: auto 1fr auto; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+    padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  h1 { font-size: 14px; letter-spacing: .14em; margin: 0; color: var(--scope); font-weight: 600; }
+  .sub { color: var(--dim); white-space: nowrap; }
+  .sub b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  header a { color: var(--dim); }
+  .nav { margin-left: auto; display: flex; gap: 14px; }
+  button {
+    font: inherit; color: var(--dim); background: var(--panel); border: 1px solid var(--line);
+    padding: 2px 10px; cursor: pointer; margin-left: -1px;
+  }
+  button.on { color: #fff; border-color: #fff; position: relative; }
+  #restart { margin-left: 0; border-radius: 3px; color: var(--text); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1px; background: var(--line); min-height: 0; }
+  section { background: var(--bg); display: grid; grid-template-rows: minmax(0, 1fr) 150px auto; min-height: 0; min-width: 0; position: relative; }
+  .tag { position: absolute; left: 12px; top: 8px; font-weight: 600; letter-spacing: .05em; pointer-events: none; }
+  .tag small { color: var(--dim); font-weight: 400; letter-spacing: 0; margin-left: 8px; }
+  .badge { position: absolute; right: 12px; top: 8px; padding: 2px 10px; border: 1px solid currentColor; border-radius: 3px; font-weight: 600; }
+  .mech { color: var(--mech); } .aesa { color: var(--aesa); }
+  canvas { width: 100%; height: 100%; display: block; }
+  .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 14px; padding: 6px 14px 10px; border-top: 1px solid var(--line); }
+  .facts div { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .facts b { display: block; color: var(--text); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+  footer { padding: 6px 16px; border-top: 1px solid var(--line); background: var(--panel); color: var(--dim); }
+  @media (max-width: 1000px) { body { overflow: auto; } main { grid-template-columns: 1fr; } section { min-height: 640px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>KALMAN RADAR</h1>
+  <span class="sub">접근 표적 탐지 · <b id="sRun">–</b>회차</span>
+  <span class="sub">시각 <b id="sTime">–</b></span>
+  <span class="sub">표적 거리 <b id="sRange">–</b></span>
+  <span class="sub">접근 속도 <b id="sClosing">–</b></span>
+  <span class="sub" id="speedSeg">배속
+    <button data-s="1" style="margin-left:8px">×1</button><button data-s="4">×4</button><button data-s="8" class="on">×8</button><button data-s="16">×16</button>
+  </span>
+  <button id="restart">다시 시작</button>
+  <span class="nav"><a href="/cinematic">시네마틱 재생</a><a href="/">레이더 비교 화면</a><a href="/classic">단일 레이더 2D·3D</a></span>
+</header>
+<main>
+  <section>
+    <div class="tag mech">구형 F-16 · 기계식 주사 레이더<small id="bar0"></small></div>
+    <div class="badge" id="badge0"></div>
+    <canvas id="scope0"></canvas>
+    <canvas id="pd0"></canvas>
+    <div class="facts" id="facts0"></div>
+  </section>
+  <section>
+    <div class="tag aesa">F-35 · AESA 레이더<small id="bar1"></small></div>
+    <div class="badge" id="badge1"></div>
+    <canvas id="scope1"></canvas>
+    <canvas id="pd1"></canvas>
+    <div class="facts" id="facts1"></div>
+  </section>
+</main>
+<footer>
+  두 전투기가 같은 위치에서 같은 Su-35을 본다고 가정한 교육용 시뮬레이션. 탐지 거리와 주사 속도는 설명용 가정값이며 실제 장비 성능이 아니다.
+  흰 기체 = 참값(레이더는 모른다) · 옅은 점 = 측정값 · 색 사각형 = 칼만 필터의 트랙 · 파란 선 = AESA 확인·추적 빔
+</footer>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const COLOR = [css("--mech"), css("--aesa")];
+const RGB = ["255,193,69", "92,200,255"];
+const DIM = css("--dim"), TEXT = css("--text");
+const FONT = '11px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+
+let state = null, speed = 8, pendingRestart = false;
+const sweepTrail = [[], []];   // 최근 탐색 빔 방위각 (잔광용)
+
+async function poll() {
+  try {
+    const q = "/intercept-state?speed=" + speed + (pendingRestart ? "&restart=1" : "");
+    pendingRestart = false;
+    state = await (await fetch(q, { cache: "no-store" })).json();
+    const now = performance.now();
+    state.sensors.forEach((s, i) => {
+      sweepTrail[i].push([now, s.beamAz]);
+      while (sweepTrail[i].length && now - sweepTrail[i][0][0] > 220) sweepTrail[i].shift();
+    });
+    updateText();
+  } catch (e) { /* 서버가 꺼지면 마지막 화면을 유지한다 */ }
+  setTimeout(poll, 50);
+}
+
+const km = (m) => (m / 1000).toFixed(0) + " km";
+const pad = (n, w) => String(n).padStart(w, "0");
+
+function fit(canvas) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = FONT; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  return [ctx, w, h];
+}
+
+// 기체 모양 (위에서 본 단순한 삼각 날개). heading은 화면 기준 각도 [rad], 0 = 위쪽.
+function aircraft(ctx, x, y, heading, size, stroke, fill) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(heading);
+  ctx.beginPath();
+  ctx.moveTo(0, -size); ctx.lineTo(size * 0.22, -size * 0.2); ctx.lineTo(size * 0.85, size * 0.55);
+  ctx.lineTo(size * 0.2, size * 0.45); ctx.lineTo(size * 0.38, size); ctx.lineTo(0, size * 0.8);
+  ctx.lineTo(-size * 0.38, size); ctx.lineTo(-size * 0.2, size * 0.45); ctx.lineTo(-size * 0.85, size * 0.55);
+  ctx.lineTo(-size * 0.22, -size * 0.2); ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  ctx.strokeStyle = stroke; ctx.lineWidth = 1.3; ctx.stroke();
+  ctx.restore();
+}
+
+// ── 스코프: 기수 정면 ±60° 구역을 위에서 본 모습 ───────────────────
+function drawScope(idx) {
+  const [ctx, w, h] = fit($("scope" + idx));
+  if (!state) return;
+  const s = state.sensors[idx], rgb = RGB[idx], color = COLOR[idx];
+  const lim = state.azLimit, R0 = state.maxRange;
+  const cx = w / 2, cy = h - 34;
+  const k = Math.min((h - 84) / R0, (w / 2 - 34) / (R0 * Math.sin(lim)));
+  const P = (x, y) => [cx + x * k, cy - y * k];
+  const polar = (r, az) => [cx + r * k * Math.sin(az), cy - r * k * Math.cos(az)];
+  const wedge = (a0, a1, r) => { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r * k, a0 - Math.PI / 2, a1 - Math.PI / 2); ctx.closePath(); };
+
+  // 탐색 구역
+  wedge(-lim, lim, R0);
+  const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, R0 * k);
+  bg.addColorStop(0, "#0c1f17"); bg.addColorStop(1, "#07110d");
+  ctx.fillStyle = bg; ctx.fill();
+  ctx.lineWidth = 1;
+  for (let r = 50000; r <= R0; r += 50000) {
+    ctx.strokeStyle = "rgba(55,214,122,.22)";
+    ctx.beginPath(); ctx.arc(cx, cy, r * k, -lim - Math.PI / 2, lim - Math.PI / 2); ctx.stroke();
+    const [lx, ly] = polar(r, -lim + 0.05); ctx.fillStyle = "rgba(55,214,122,.6)"; ctx.textAlign = "left";
+    ctx.fillText(r / 1000 + " km", lx + 2, ly + 14);
+  }
+  ctx.textAlign = "center";
+  for (const deg of [-60, -30, 0, 30, 60]) {
+    const a = deg * Math.PI / 180, [x, y] = polar(R0, a), [tx, ty] = polar(R0 + 9000, a);
+    ctx.strokeStyle = "rgba(55,214,122,.13)"; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
+    ctx.fillStyle = DIM; ctx.fillText((deg > 0 ? "+" : "") + deg + "°", tx, ty + 4);
+  }
+  // 탐지 확률 50% 거리
+  // 고정 배열(AESA)은 정면에서 벗어날수록 이득이 떨어져(SNR × cos³) 이 선이 안쪽으로 휜다
+  const r50At = (az) => s.r50 * (idx === 1 ? Math.pow(Math.cos(az), 0.75) : 1);
+  ctx.setLineDash([5, 5]); ctx.strokeStyle = `rgba(${rgb},.55)`; ctx.beginPath();
+  for (let i = 0; i <= 60; i++) { const az = -lim + 2 * lim * i / 60, [x, y] = polar(r50At(az), az); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  ctx.stroke(); ctx.setLineDash([]);
+  const [px50, py50] = polar(r50At(lim), lim); ctx.fillStyle = `rgba(${rgb},.8)`; ctx.textAlign = "left";
+  ctx.fillText("Pd 50%", px50 + 6, py50 + 4);
+
+  ctx.save(); wedge(-lim, lim, R0); ctx.clip();
+  // 탐색 빔과 잔광
+  const trail = sweepTrail[idx], now = performance.now();
+  for (let i = 1; i < trail.length; i++) {
+    if (idx === 1) {
+      ctx.fillStyle = `rgba(55,214,122,${0.3 * Math.max(0, 1 - (now - trail[i][0]) / 220)})`;
+      wedge(trail[i][1] - 0.035, trail[i][1] + 0.035, R0); ctx.fill();
+      continue;
+    }
+    const a0 = Math.min(trail[i - 1][1], trail[i][1]), a1 = Math.max(trail[i - 1][1], trail[i][1]);
+    if (a1 - a0 > 1.2) continue; // 회차가 바뀌어 빔이 처음으로 돌아간 경우
+    ctx.fillStyle = `rgba(55,214,122,${0.13 * Math.max(0, 1 - (now - trail[i][0]) / 220)})`;
+    wedge(a0 - 0.012, a1 + 0.012, R0); ctx.fill();
+  }
+  const half = idx === 1 ? 0.035 : 0.012;
+  ctx.fillStyle = "rgba(140,255,190,.55)"; wedge(s.beamAz - half, s.beamAz + half, R0); ctx.fill();
+  // AESA 확인·추적 빔
+  for (const [x, y, , age, hit] of s.beams) {
+    const alpha = Math.max(0, 1 - age / 0.6), [bx, by] = P(x, y);
+    ctx.strokeStyle = hit ? `rgba(${rgb},${0.9 * alpha})` : `rgba(255,107,107,${0.9 * alpha})`;
+    ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(bx, by); ctx.stroke();
+  }
+  // 측정값
+  for (const [x, y, , age] of s.detections) {
+    const [dx, dy] = P(x, y);
+    ctx.fillStyle = `rgba(185,246,208,${0.85 * Math.max(0, 1 - age / 10)})`;
+    ctx.beginPath(); ctx.arc(dx, dy, 2.4, 0, 7); ctx.fill();
+  }
+  // 트랙
+  for (const tr of s.tracks) {
+    const [tx, ty] = P(tr.p[0], tr.p[1]);
+    if (!tr.confirmed) { ctx.strokeStyle = "rgba(160,180,175,.9)"; ctx.lineWidth = 1; ctx.strokeRect(tx - 4, ty - 4, 8, 8); continue; }
+    ctx.strokeStyle = `rgba(${rgb},.6)`; ctx.lineWidth = 1.5; ctx.beginPath();
+    tr.hist.forEach((p, i) => { const [x, y] = P(p[0], p[1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke();
+    const [lx, ly] = P(tr.p[0] + tr.v[0] * 30, tr.p[1] + tr.v[1] * 30);
+    ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(lx, ly); ctx.stroke();
+    ctx.lineWidth = 1.8; ctx.strokeRect(tx - 7, ty - 7, 14, 14);
+    ctx.fillStyle = color; ctx.textAlign = "left";
+    ctx.fillText("트랙 " + (Math.hypot(tr.p[0], tr.p[1]) / 1000).toFixed(0) + " km", tx + 12, ty + 16);
+    ctx.fillStyle = TEXT; ctx.fillText("±" + tr.sigma + " m", tx + 12, ty + 29);
+  }
+  // 참값: 화면 각도는 지면 기준 진행 방향 (동쪽 0, 반시계 +)을 화면 기준(위쪽 0, 시계 +)으로 바꾼 것
+  const g = state.target, [gx, gy] = P(g.p[0], g.p[1]);
+  aircraft(ctx, gx, gy, Math.PI / 2 - g.heading, 9, "#fff", "rgba(255,255,255,.12)");
+  ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText("Su-35", gx + 12, gy - 6);
+  ctx.restore();
+
+  // 자기 전투기
+  aircraft(ctx, cx, cy + 8, 0, 9, color, `rgba(${rgb},.25)`);
+  ctx.fillStyle = color; ctx.textAlign = "center"; ctx.fillText(idx ? "F-35" : "F-16", cx, cy + 30);
+}
+
+// ── 탐지 확률 곡선: 거리에 따라 한 번 비췄을 때 탐지할 확률 ────────
+function pdAt(range, r50, gain) {
+  const snr50 = Math.log(state.pfa) / Math.log(0.5) - 1;
+  return Math.pow(state.pfa, 1 / (1 + gain * snr50 * Math.pow(r50 / range, 4)));
+}
+function drawPd(idx) {
+  const [ctx, w, h] = fit($("pd" + idx));
+  if (!state) return;
+  const s = state.sensors[idx], rgb = RGB[idx], color = COLOR[idx];
+  const L = 44, Rr = 16, T = 24, B = 22, pw = w - L - Rr, ph = h - T - B, R0 = state.maxRange;
+  const X = (r) => L + pw * (1 - r / R0), Y = (p) => T + ph * (1 - p);   // 왼쪽이 먼 거리
+  ctx.fillStyle = DIM; ctx.fillText("거리에 따른 탐지 확률 (한 번 비췄을 때" + (idx ? ", 정면 기준) · 점선은 확인·추적 빔" : ")"), L, 14);
+  ctx.strokeStyle = css("--line"); ctx.lineWidth = 1;
+  for (const p of [0, 0.5, 1]) {
+    ctx.beginPath(); ctx.moveTo(L, Y(p)); ctx.lineTo(w - Rr, Y(p)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillStyle = DIM; ctx.fillText((p * 100) + "%", L - 6, Y(p) + 4);
+  }
+  ctx.textAlign = "center";
+  for (let r = 0; r <= R0; r += 50000) ctx.fillText(r / 1000 + " km", X(r), h - 6);
+  const curve = (gain, dash) => {
+    ctx.beginPath();
+    for (let i = 0; i <= 200; i++) { const r = Math.max(1000, R0 * i / 200); i ? ctx.lineTo(X(r), Y(pdAt(r, s.r50, gain))) : ctx.moveTo(X(r), Y(pdAt(r, s.r50, gain))); }
+    ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.stroke(); ctx.setLineDash([]);
+  };
+  // 탐색 빔 곡선 아래를 옅게 칠한다
+  ctx.beginPath(); ctx.moveTo(X(R0), Y(0));
+  for (let i = 0; i <= 200; i++) { const r = Math.max(1000, R0 * (1 - i / 200)); ctx.lineTo(X(r), Y(pdAt(r, s.r50, 1))); }
+  ctx.lineTo(X(0), Y(0)); ctx.closePath(); ctx.fillStyle = `rgba(${rgb},.12)`; ctx.fill();
+  curve(1, []);
+  if (idx) curve(state.trackGain, [4, 4]);
+  // 사건 표시: 첫 탐지와 트랙 확정
+  const mark = (m, label, up) => {
+    if (!m) return;
+    ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(m.range), T); ctx.lineTo(X(m.range), T + ph); ctx.stroke();
+    ctx.fillStyle = color; ctx.textAlign = X(m.range) > w - 120 ? "right" : "left";
+    ctx.fillText(label + " " + km(m.range), X(m.range) + (ctx.textAlign === "left" ? 4 : -4), T + (up ? 11 : 24));
+  };
+  mark(s.first, "첫 탐지", true); mark(s.confirm, "확정", false);
+  // 현재 표적 거리
+  const r = Math.min(state.target.range, R0);
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(r), T - 3); ctx.lineTo(X(r), T + ph + 3); ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(X(r), Y(pdAt(Math.max(r, 1000), s.r50, 1)), 3.5, 0, 7); ctx.fill();
+}
+
+function updateText() {
+  const g = state.target;
+  $("sRun").textContent = state.run;
+  $("sTime").textContent = pad(Math.floor(state.t / 60), 2) + ":" + pad(Math.floor(state.t % 60), 2);
+  $("sRange").textContent = km(g.range);
+  $("sClosing").textContent = g.closing.toFixed(0) + " m/s";
+  state.sensors.forEach((s, i) => {
+    const confirmed = s.tracks.some((t) => t.confirmed), tentative = s.tracks.length > 0;
+    const badge = $("badge" + i);
+    badge.textContent = state.finished ? "회차 종료" : confirmed ? "추적 중" : tentative ? "탐지 · 확인 중" : "탐색 중";
+    badge.style.color = confirmed ? COLOR[i] : tentative ? "#fff" : DIM;
+    $("bar" + i).textContent = `프레임 ${s.frame.toFixed(0)}초 · ` + (i ? `빔 순서 임의 · 추적 빔 ${s.load.toFixed(1)}%` : `탐색 줄 ${s.bar + 1}/2`);
+    const fact = (label, value) => `<div>${label}<b>${value}</b></div>`;
+    const avg = state.avg[i];
+    $("facts" + i).innerHTML =
+      fact("첫 탐지", s.first ? km(s.first.range) : "–") +
+      fact("트랙 확정", s.confirm ? km(s.confirm.range) : "–") +
+      fact("지금 탐지 확률", (100 * s.pdNow).toFixed(0) + "%") +
+      fact("추적 오차", s.err === null ? "–" : s.err + " m") +
+      fact("탐색 빔 통과 / 탐지", s.passes + " / " + s.hits) +
+      fact("트랙 갱신", s.updates + "회") +
+      fact(`평균 첫 탐지 (${state.runs}회)`, state.runs ? km(avg.first) : "–") +
+      fact(`평균 확정 (${state.runs}회)`, state.runs ? km(avg.confirm) : "–");
+  });
+}
+
+$("speedSeg").addEventListener("click", (e) => {
+  const v = e.target.dataset.s; if (!v) return;
+  speed = +v;
+  for (const b of $("speedSeg").querySelectorAll("button")) b.className = b.dataset.s === v ? "on" : "";
+});
+$("restart").addEventListener("click", () => { pendingRestart = true; });
+
+function frame() { drawScope(0); drawScope(1); drawPd(0); drawPd(1); requestAnimationFrame(frame); }
+poll();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
