@@ -53,6 +53,14 @@ jobs:
           cp index.html classic.html intercept.html multi.html common.js sim.js ../../dist/
           ls -la ../../dist ../../dist/pkg
 
+      # 묶음을 그대로 띄워 네 화면이 WebAssembly로 도는지 헤드리스 Chrome으로 확인한다.
+      - name: 브라우저에서 확인
+        run: |
+          pip install --quiet playwright
+          python3 -m http.server 8000 -d dist >/dev/null 2>&1 &
+          sleep 1
+          python3 radar-web/smoke.py http://127.0.0.1:8000 wasm "$(which google-chrome)"
+
       - name: 묶기
         id: pack
         run: |
