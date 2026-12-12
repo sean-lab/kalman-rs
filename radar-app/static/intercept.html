@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>칼만 레이더: 접근 표적 탐지</title>
+<title data-en="Kalman Radar: approaching target">칼만 레이더: 접근 표적 탐지</title>
+<script src="common.js"></script>
+<script type="module" src="sim.js"></script>
 <style>
   :root {
     --bg: #070b0d; --panel: #0d1417; --line: #1c2a2e; --text: #cfe3dc; --dim: #6f8a84;
@@ -47,35 +49,36 @@
 </head>
 <body>
 <header>
-  <h1>KALMAN RADAR</h1>
-  <span class="sub">접근 표적 탐지 · <b id="sRun">–</b>회차</span>
-  <span class="sub">시각 <b id="sTime">–</b></span>
-  <span class="sub">표적 거리 <b id="sRange">–</b></span>
-  <span class="sub">접근 속도 <b id="sClosing">–</b></span>
-  <span class="sub" id="speedSeg">배속
+  <h1><a href="./" style="color:inherit;text-decoration:none">KALMAN RADAR</a></h1>
+  <span class="sub" data-en="Approaching target · run &lt;b id=&quot;sRun&quot;&gt;–&lt;/b&gt;">접근 표적 탐지 · <b id="sRun">–</b>회차</span>
+  <span class="sub"><span data-en="Time">시각</span> <b id="sTime">–</b></span>
+  <span class="sub"><span data-en="Target range">표적 거리</span> <b id="sRange">–</b></span>
+  <span class="sub"><span data-en="Closing speed">접근 속도</span> <b id="sClosing">–</b></span>
+  <span class="sub" id="speedSeg"><span data-en="Speed">배속</span>
     <button data-s="1" style="margin-left:8px">×1</button><button data-s="4">×4</button><button data-s="8" class="on">×8</button><button data-s="16">×16</button>
   </span>
-  <button id="restart">다시 시작</button>
-  <span class="nav"><a href="/cinematic">시네마틱 재생</a><a href="/">레이더 비교 화면</a><a href="/classic">단일 레이더 2D·3D</a></span>
+  <button id="restart" data-en="Restart">다시 시작</button>
+  <span class="nav"><a href="/cinematic" class="desktop-only" data-en="Cinematic replay">시네마틱 재생</a><a href="multi.html" data-en="Four targets">표적 네 대</a><a href="./" data-en="Radar comparison">레이더 비교 화면</a><a href="classic.html" data-en="Single radar 2D·3D">단일 레이더 2D·3D</a></span>
 </header>
 <main>
   <section>
-    <div class="tag mech">구형 F-16 · 기계식 주사 레이더<small id="bar0"></small></div>
+    <div class="tag mech"><span data-en="Old F-16 · mechanically scanned radar">구형 F-16 · 기계식 주사 레이더</span><small id="bar0"></small></div>
     <div class="badge" id="badge0"></div>
     <canvas id="scope0"></canvas>
     <canvas id="pd0"></canvas>
     <div class="facts" id="facts0"></div>
   </section>
   <section>
-    <div class="tag aesa">F-35 · AESA 레이더<small id="bar1"></small></div>
+    <div class="tag aesa"><span data-en="F-35 · AESA radar">F-35 · AESA 레이더</span><small id="bar1"></small></div>
     <div class="badge" id="badge1"></div>
     <canvas id="scope1"></canvas>
     <canvas id="pd1"></canvas>
     <div class="facts" id="facts1"></div>
   </section>
 </main>
-<footer>
-  두 전투기가 같은 위치에서 같은 Su-35을 본다고 가정한 교육용 시뮬레이션. 탐지 거리와 주사 속도는 설명용 가정값이며 실제 장비 성능이 아니다.
+<footer data-en="An educational simulation in which both jets watch the same Su-35 from the same position. Detection ranges and scan rates are illustrative assumptions, not real equipment performance.
+  White aircraft = true position (unknown to the radars) · faint dots = measurements · colored squares = Kalman filter tracks · blue lines = AESA confirmation and track beams">
+  두 전투기가 같은 위치에서 같은 Su-35를 본다고 가정한 교육용 시뮬레이션. 탐지 거리와 주사 속도는 설명용 가정값이며 실제 장비 성능이 아니다.
   흰 기체 = 참값(레이더는 모른다) · 옅은 점 = 측정값 · 색 사각형 = 칼만 필터의 트랙 · 파란 선 = AESA 확인·추적 빔
 </footer>
 <script>
@@ -94,7 +97,7 @@ async function poll() {
   try {
     const q = "/intercept-state?speed=" + speed + (pendingRestart ? "&restart=1" : "");
     pendingRestart = false;
-    state = await (await fetch(q, { cache: "no-store" })).json();
+    state = await radar(q);
     const now = performance.now();
     state.sensors.forEach((s, i) => {
       sweepTrail[i].push([now, s.beamAz]);
@@ -211,7 +214,7 @@ function drawScope(idx) {
     ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(lx, ly); ctx.stroke();
     ctx.lineWidth = 1.8; ctx.strokeRect(tx - 7, ty - 7, 14, 14);
     ctx.fillStyle = color; ctx.textAlign = "left";
-    ctx.fillText("트랙 " + (Math.hypot(tr.p[0], tr.p[1]) / 1000).toFixed(0) + " km", tx + 12, ty + 16);
+    ctx.fillText(L("트랙 ", "Track ") + (Math.hypot(tr.p[0], tr.p[1]) / 1000).toFixed(0) + " km", tx + 12, ty + 16);
     ctx.fillStyle = TEXT; ctx.fillText("±" + tr.sigma + " m", tx + 12, ty + 29);
   }
   // 참값: 화면 각도는 지면 기준 진행 방향 (동쪽 0, 반시계 +)을 화면 기준(위쪽 0, 시계 +)으로 바꾼 것
@@ -234,13 +237,14 @@ function drawPd(idx) {
   const [ctx, w, h] = fit($("pd" + idx));
   if (!state) return;
   const s = state.sensors[idx], rgb = RGB[idx], color = COLOR[idx];
-  const L = 44, Rr = 16, T = 24, B = 22, pw = w - L - Rr, ph = h - T - B, R0 = state.maxRange;
-  const X = (r) => L + pw * (1 - r / R0), Y = (p) => T + ph * (1 - p);   // 왼쪽이 먼 거리
-  ctx.fillStyle = DIM; ctx.fillText("거리에 따른 탐지 확률 (한 번 비췄을 때" + (idx ? ", 정면 기준) · 점선은 확인·추적 빔" : ")"), L, 14);
+  const ML = 44, Rr = 16, T = 24, B = 22, pw = w - ML - Rr, ph = h - T - B, R0 = state.maxRange;
+  const X = (r) => ML + pw * (1 - r / R0), Y = (p) => T + ph * (1 - p);   // 왼쪽이 먼 거리
+  ctx.fillStyle = DIM; ctx.fillText(idx ? L("거리에 따른 탐지 확률 (한 번 비췄을 때, 정면 기준) · 점선은 확인·추적 빔", "Detection probability vs range (one look, boresight) · dashed: confirmation and track beams")
+    : L("거리에 따른 탐지 확률 (한 번 비췄을 때)", "Detection probability vs range (one look)"), ML, 14);
   ctx.strokeStyle = css("--line"); ctx.lineWidth = 1;
   for (const p of [0, 0.5, 1]) {
-    ctx.beginPath(); ctx.moveTo(L, Y(p)); ctx.lineTo(w - Rr, Y(p)); ctx.stroke();
-    ctx.textAlign = "right"; ctx.fillStyle = DIM; ctx.fillText((p * 100) + "%", L - 6, Y(p) + 4);
+    ctx.beginPath(); ctx.moveTo(ML, Y(p)); ctx.lineTo(w - Rr, Y(p)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillStyle = DIM; ctx.fillText((p * 100) + "%", ML - 6, Y(p) + 4);
   }
   ctx.textAlign = "center";
   for (let r = 0; r <= R0; r += 50000) ctx.fillText(r / 1000 + " km", X(r), h - 6);
@@ -262,7 +266,7 @@ function drawPd(idx) {
     ctx.fillStyle = color; ctx.textAlign = X(m.range) > w - 120 ? "right" : "left";
     ctx.fillText(label + " " + km(m.range), X(m.range) + (ctx.textAlign === "left" ? 4 : -4), T + (up ? 11 : 24));
   };
-  mark(s.first, "첫 탐지", true); mark(s.confirm, "확정", false);
+  mark(s.first, L("첫 탐지", "first detection"), true); mark(s.confirm, L("확정", "confirmed"), false);
   // 현재 표적 거리
   const r = Math.min(state.target.range, R0);
   ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(r), T - 3); ctx.lineTo(X(r), T + ph + 3); ctx.stroke();
@@ -278,20 +282,20 @@ function updateText() {
   state.sensors.forEach((s, i) => {
     const confirmed = s.tracks.some((t) => t.confirmed), tentative = s.tracks.length > 0;
     const badge = $("badge" + i);
-    badge.textContent = state.finished ? "회차 종료" : confirmed ? "추적 중" : tentative ? "탐지 · 확인 중" : "탐색 중";
+    badge.textContent = state.finished ? L("회차 종료", "Run over") : confirmed ? L("추적 중", "Tracking") : tentative ? L("탐지 · 확인 중", "Detected · confirming") : L("탐색 중", "Searching");
     badge.style.color = confirmed ? COLOR[i] : tentative ? "#fff" : DIM;
-    $("bar" + i).textContent = `프레임 ${s.frame.toFixed(0)}초 · ` + (i ? `빔 순서 임의 · 추적 빔 ${s.load.toFixed(1)}%` : `탐색 줄 ${s.bar + 1}/2`);
+    $("bar" + i).textContent = L(`프레임 ${s.frame.toFixed(0)}초 · `, `frame ${s.frame.toFixed(0)} s · `) + (i ? L(`빔 순서 임의 · 추적 빔 ${s.load.toFixed(1)}%`, `random beam order · track beams ${s.load.toFixed(1)}%`) : L(`탐색 줄 ${s.bar + 1}/2`, `search bar ${s.bar + 1}/2`));
     const fact = (label, value) => `<div>${label}<b>${value}</b></div>`;
     const avg = state.avg[i];
     $("facts" + i).innerHTML =
-      fact("첫 탐지", s.first ? km(s.first.range) : "–") +
-      fact("트랙 확정", s.confirm ? km(s.confirm.range) : "–") +
-      fact("지금 탐지 확률", (100 * s.pdNow).toFixed(0) + "%") +
-      fact("추적 오차", s.err === null ? "–" : s.err + " m") +
-      fact("탐색 빔 통과 / 탐지", s.passes + " / " + s.hits) +
-      fact("트랙 갱신", s.updates + "회") +
-      fact(`평균 첫 탐지 (${state.runs}회)`, state.runs ? km(avg.first) : "–") +
-      fact(`평균 확정 (${state.runs}회)`, state.runs ? km(avg.confirm) : "–");
+      fact(L("첫 탐지", "First detection"), s.first ? km(s.first.range) : "–") +
+      fact(L("트랙 확정", "Track confirmed"), s.confirm ? km(s.confirm.range) : "–") +
+      fact(L("지금 탐지 확률", "Pd now"), (100 * s.pdNow).toFixed(0) + "%") +
+      fact(L("추적 오차", "Track error"), s.err === null ? "–" : s.err + " m") +
+      fact(L("탐색 빔 통과 / 탐지", "Beam passes / detections"), s.passes + " / " + s.hits) +
+      fact(L("트랙 갱신", "Track updates"), s.updates + L("회", "")) +
+      fact(L(`평균 첫 탐지 (${state.runs}회)`, `Avg. first detection (${state.runs})`), state.runs ? km(avg.first) : "–") +
+      fact(L(`평균 확정 (${state.runs}회)`, `Avg. confirmed (${state.runs})`), state.runs ? km(avg.confirm) : "–");
   });
 }
 

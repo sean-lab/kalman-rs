@@ -1,0 +1,12 @@
+[package]
+name = "radar_web"
+version = "0.1.0"
+edition = "2024"
+description = "칼만 레이더 시뮬레이션을 브라우저에서 돌리기 위한 WebAssembly 진입점"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+radar_app = { path = "../radar-app" }
+wasm-bindgen = "0.2"

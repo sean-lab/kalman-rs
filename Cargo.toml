@@ -12,7 +12,7 @@ rand = "0.10.5"
 rand_distr = "0.6.0"
 
 [workspace]
-members = ["radar-app"]
+members = ["radar-app", "radar-web"]
 
 # 시뮬레이션 테스트가 수백 초 분량을 돌리므로 테스트도 최적화해서 빌드한다.
 [profile.test]

@@ -1,0 +1,77 @@
+# 레이더 앱의 2D 화면을 정적 웹앱으로 묶어 릴리스에 올린다.
+#
+# - v* 태그를 푸시하면 kalman-radar-<태그>.tar.gz를 그 태그의 릴리스에 올린다.
+#   sanghyunpark.dev 사이트가 이 파일을 받아 /apps/kalman-radar/에 싣는다.
+# - Actions 화면에서 수동으로 실행하면 묶음을 만들어 아티팩트로만 남긴다(확인용).
+#
+# 묶음의 루트: index.html, classic.html, intercept.html, multi.html, common.js, sim.js, pkg/
+# 시뮬레이션은 pkg/의 WebAssembly(radar-web 크레이트)가 브라우저 안에서 돌린다.
+# 3D 시네마틱 화면은 데스크톱 앱에만 있다.
+name: Release web app
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      # wasm-bindgen CLI는 Cargo.lock의 wasm-bindgen 크레이트와 버전이 같아야 한다.
+      - name: wasm-bindgen 버전 읽기
+        id: wb
+        run: |
+          version=$(cargo metadata --format-version 1 --locked \
+            | jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.wb.outputs.version }}
+
+      - name: WebAssembly 빌드
+        run: |
+          cargo build --release --locked -p radar_web --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir dist/pkg \
+            target/wasm32-unknown-unknown/release/radar_web.wasm
+
+      - name: 화면 파일 복사
+        run: |
+          cd radar-app/static
+          cp index.html classic.html intercept.html multi.html common.js sim.js ../../dist/
+          ls -la ../../dist ../../dist/pkg
+
+      - name: 묶기
+        id: pack
+        run: |
+          name="kalman-radar-${GITHUB_REF_NAME}"
+          [ "$GITHUB_REF_TYPE" = "tag" ] || name="kalman-radar-dev"
+          tar -czf "$name.tar.gz" -C dist .
+          echo "file=$name.tar.gz" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kalman-radar
+          path: ${{ steps.pack.outputs.file }}
+
+      - name: 릴리스에 올리기
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
+                 --notes "레이더 앱 2D 화면의 정적 웹앱 묶음 (사이트의 /apps/kalman-radar/)"
+          gh release upload "$GITHUB_REF_NAME" "${{ steps.pack.outputs.file }}" --clobber

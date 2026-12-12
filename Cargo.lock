@@ -305,6 +305,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "radar_web"
+version = "0.1.0"
+dependencies = [
+ "radar_app",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "rand"
 version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
