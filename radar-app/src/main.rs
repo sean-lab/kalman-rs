@@ -24,6 +24,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const INDEX_HTML: &str = include_str!("../static/index.html");
+const COMPARE_HTML: &str = include_str!("../static/compare.html");
 const CLASSIC_HTML: &str = include_str!("../static/classic.html");
 const INTERCEPT_HTML: &str = include_str!("../static/intercept.html");
 const MULTI_HTML: &str = include_str!("../static/multi.html");
@@ -107,6 +108,7 @@ fn respond(mut stream: TcpStream, app: &Mutex<App>) -> std::io::Result<()> {
 
     let (status, content_type, body) = match route {
         "/" | "/index.html" => html(INDEX_HTML),
+        "/compare" | "/compare.html" => html(COMPARE_HTML),
         "/classic" | "/classic.html" => html(CLASSIC_HTML),
         "/intercept" | "/intercept.html" => html(INTERCEPT_HTML),
         // 화면들이 함께 쓰는 스크립트. sim.js는 WebAssembly 묶음(pkg/)이 없으면 이 서버에 상태를 요청한다.

@@ -3,11 +3,14 @@
 // 정적 사이트: 같은 폴더의 pkg/radar_web.js(WebAssembly)가 있으면 브라우저 안에서
 // 시뮬레이션을 실제 시간에 맞춰 돌리고, 서버가 보내던 것과 같은 JSON을 돌려준다.
 // 데스크톱 앱: pkg가 없으므로 Rust 서버에 요청한다.
+// 탭 틀(index.html) 안의 화면은 직접 돌리지 않고 틀이 만든 공급원을 함께 쓴다. 그래서 화면을
+// 오가도 시뮬레이션이 이어지고, 레이더 비교와 단일 레이더 화면이 같은 장면을 본다.
+// 공급원은 JSON 글자를 돌려주고, 객체는 화면마다 자기 쪽에서 만든다(iframe 사이에서 객체를 넘기지 않는다).
 const SEED = 2026;
 
 function serverBackend() {
   document.documentElement.dataset.mode = "server";
-  return { get: async (query) => (await fetch(query, { cache: "no-store" })).json() };
+  return { text: async (query) => (await fetch(query, { cache: "no-store" })).text() };
 }
 
 async function wasmBackend() {
@@ -30,7 +33,7 @@ async function wasmBackend() {
   };
   document.documentElement.dataset.mode = "wasm";
   return {
-    get: async (query) => {
+    text: async (query) => {
       const [route, rest = ""] = query.split("?");
       const p = new URLSearchParams(rest);
       const live = (name) => {
@@ -46,15 +49,26 @@ async function wasmBackend() {
         : route === "/multi-state" ? live("multi")
         : null;
       if (text === null) throw new Error("unknown route " + route);
-      return JSON.parse(text);
+      return text;
     },
   };
 }
 
-let backend;
+let shared = null;
 try {
-  backend = await wasmBackend();
-} catch {
-  backend = serverBackend();
+  if (window.parent !== window && window.parent.radarShell) shared = window.parent.radarShell;
+} catch {}
+let source;
+if (shared) {
+  source = await shared.backend;
+  document.documentElement.dataset.mode = window.parent.document.documentElement.dataset.mode;
+} else {
+  try {
+    source = await wasmBackend();
+  } catch {
+    source = serverBackend();
+  }
+  window.radarShell?.resolveBackend(source);
 }
+const backend = { get: async (query) => JSON.parse(await source.text(query)) };
 window.dispatchEvent(new CustomEvent("radar-backend", { detail: backend }));
