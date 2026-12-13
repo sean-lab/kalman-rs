@@ -70,7 +70,7 @@ cargo run -p radar_app --release -- --report-multi 300       # 300 multi-target 
 - `/multi` : multi-target scene. Three radars watch four targets: a mechanical radar that keeps scanning while tracking (TWS), one that locks its antenna on the first track (STT), and an AESA that interleaves search and track beams. Detection and tracking only; no intercept or engagement.
 - `/cinematic` : a 53-second replay of one approach run (seed 2031) with 3D camera moves. A Su-35 approaches, the F-16 scans alone and detects nothing, then an F-35 joins and detects it first. Hover to show the playback bar. `--timeline-seed 7` replays another run. If glTF models are present in `radar-app/assets/models/` they are used; otherwise simple shapes are drawn.
 - `/cinematic2` : a 38-second part 2 replaying one multi-target run (seed 2031). `--timeline2-seed` picks another run.
-- Add `?lang=en` to either cinematic URL for English captions and labels. The 2D screens (`/`, `/classic`, `/intercept`, `/multi`) are in English by default; add `?lang=ko` for Korean or `?lang=ja` for Japanese, or use the switch at the right end of the header.
+- Add `?lang=en` to either cinematic URL for English captions and labels. The 2D screens (`/`, `/classic`, `/intercept`, `/multi`) are in English by default; add `?lang=ko` for Korean or `?lang=ja` for Japanese, or use the switch at the right end of the header. Each screen has explanation cards below it (what a constant-velocity EKF and an IMM are, how to read the scopes, charts and numbers).
 - The 2D screens are also published as a static web app: `.github/workflows/release.yml` compiles `radar-web` to WebAssembly, checks the four screens in headless Chrome (`radar-web/smoke.py`) and attaches `kalman-radar-<tag>.tar.gz` to the release. Run it from the Actions tab with a `tag`, or push a `v*` tag.
 - `/classic` : 2D PPI and 3D view of a single mechanical radar.
 - Options: `--port 9000`, `--seed 7`.
@@ -168,7 +168,7 @@ cargo run -p radar_app --release -- --report-multi 300       # 다중 표적 장
 - `/cinematic` : 접근 표적 장면 한 회(시드 2031)를 3D 카메라 연출로 재생하는 53초짜리 1부. Su-35가 다가오고, F-16이 혼자 스캔하지만 탐지하지 못하고, F-35가 합류해 먼저 탐지한다. 마우스를 올리면 재생 막대가 나온다. `--timeline-seed 7`로 다른 회차를 재생할 수 있다. `radar-app/assets/models/`에 3D 모형(glTF)이 있으면 그것으로 그리고, 없으면 단순한 모형으로 그린다.
 - `/cinematic2` : 다중 표적 장면 한 회(시드 2031)를 재생하는 38초짜리 2부. `--timeline2-seed`로 회차를 바꾼다.
 - 두 시네마틱 화면은 주소에 `?lang=en`을 붙이면 자막과 화면 글자가 영어로 나온다.
-- 2D 화면(`/`, `/classic`, `/intercept`, `/multi`)은 영어가 기본이고, 주소에 `?lang=ko`를 붙이면 한국어, `?lang=ja`를 붙이면 일본어로 나온다. 머리글 오른쪽 끝의 언어 전환으로도 바꿀 수 있다.
+- 2D 화면(`/`, `/classic`, `/intercept`, `/multi`)은 영어가 기본이고, 주소에 `?lang=ko`를 붙이면 한국어, `?lang=ja`를 붙이면 일본어로 나온다. 머리글 오른쪽 끝의 언어 전환으로도 바꿀 수 있다. 화면마다 아래로 스크롤하면 설명 카드가 있다(등속 EKF와 IMM, 스코프·그래프·숫자 읽는 법).
 - 2D 화면은 정적 웹앱으로도 배포한다. `.github/workflows/release.yml`이 `radar-web`을 WebAssembly로 빌드하고, 헤드리스 Chrome으로 네 화면을 확인한 뒤(`radar-web/smoke.py`) `kalman-radar-<태그>.tar.gz`를 릴리스에 올린다. Actions 화면에서 `tag`를 넣어 수동 실행하거나 `v*` 태그를 푸시하면 된다.
 - `/classic` : 기계식 레이더 하나의 2D PPI와 3D 뷰.
 - 옵션: `--port 9000`, `--seed 7`.

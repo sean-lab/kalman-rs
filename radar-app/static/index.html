@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-en="Kalman Radar: Mechanical vs AESA" data-ja="カルマンレーダー：機械走査 vs AESA">칼만 레이더: 기계식 vs AESA</title>
 <script src="common.js"></script>
+<script src="explain.js"></script>
 <script type="module" src="sim.js"></script>
 <style>
   :root {
@@ -98,6 +99,7 @@
   <span class="sub"><span data-en="Time" data-ja="時刻">시각</span> <b id="sTime">–</b></span>
   <span class="seg" id="filterSeg"><span data-en="Filter" data-ja="フィルタ">필터</span>
     <button data-f="cv" class="on" title="constant-velocity EKF" data-en="CV EKF" data-ja="等速EKF">등속 EKF</button><button data-f="imm">IMM</button>
+    <a href="#explain-cv" class="help" data-en="What are these? ↓" data-ja="説明 ↓">설명 ↓</a>
   </span>
   <label><input type="checkbox" id="tTruth"> <span data-en="Show true positions" data-ja="真値をすべて表示">참값 모두 표시</span></label>
   <a href="intercept.html" data-en="Approaching target →" data-ja="接近目標の探知 →">접근 표적 탐지 →</a><a href="multi.html" style="margin-left:14px" data-en="Four targets →" data-ja="4目標 →">표적 네 대 →</a><a href="classic.html" style="margin-left:14px" data-en="Single radar →" data-ja="単一レーダー 2D・3D →">단일 레이더 2D·3D →</a>
@@ -494,5 +496,6 @@ function frame() {
 poll();
 requestAnimationFrame(frame);
 </script>
+<div class="explain" data-page="comparison"></div>
 </body>
 </html>

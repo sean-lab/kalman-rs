@@ -59,7 +59,7 @@ jobs:
       - name: 화면 파일 복사
         run: |
           cd radar-app/static
-          cp index.html classic.html intercept.html multi.html common.js sim.js ../../dist/
+          cp index.html classic.html intercept.html multi.html common.js sim.js explain.js ../../dist/
           ls -la ../../dist ../../dist/pkg
 
       # 묶음을 그대로 띄워 네 화면이 WebAssembly로 도는지 헤드리스 Chrome으로 확인한다.

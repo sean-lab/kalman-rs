@@ -29,6 +29,7 @@ const INTERCEPT_HTML: &str = include_str!("../static/intercept.html");
 const MULTI_HTML: &str = include_str!("../static/multi.html");
 const COMMON_JS: &str = include_str!("../static/common.js");
 const SIM_JS: &str = include_str!("../static/sim.js");
+const EXPLAIN_JS: &str = include_str!("../static/explain.js");
 const CINEMATIC2_HTML: &str = include_str!("../static/cinematic2.html");
 /// 시네마틱 2부(다중 표적)에 쓰는 회차의 시드
 const TIMELINE2_SEED: u64 = 2031;
@@ -111,6 +112,7 @@ fn respond(mut stream: TcpStream, app: &Mutex<App>) -> std::io::Result<()> {
         // 화면들이 함께 쓰는 스크립트. sim.js는 WebAssembly 묶음(pkg/)이 없으면 이 서버에 상태를 요청한다.
         "/common.js" => ("200 OK", "text/javascript; charset=utf-8", COMMON_JS.as_bytes().to_vec()),
         "/sim.js" => ("200 OK", "text/javascript; charset=utf-8", SIM_JS.as_bytes().to_vec()),
+        "/explain.js" => ("200 OK", "text/javascript; charset=utf-8", EXPLAIN_JS.as_bytes().to_vec()),
         "/cinematic" => html(CINEMATIC_HTML),
         "/cinematic-data" => json(app.lock().expect("app lock").timeline.clone()),
         "/state" => {

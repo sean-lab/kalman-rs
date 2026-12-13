@@ -10,6 +10,7 @@
 - 영어 화면에는 한글·가나가 없고, 한국어 화면에는 한글이, 일본어 화면에는 가나가 있으며 한글은 없다
   (머리글의 언어 전환 링크는 빼고 본다)
 - 머리글에 언어 전환 링크 세 개가 있다
+- 화면 아래에 설명 카드가 있다
 """
 import re
 import sys
@@ -61,6 +62,8 @@ with sync_playwright() as p:
                 problems.append("no kana on the Japanese page")
             if page.locator(".lang-switch a").count() != 3:
                 problems.append("language switch missing")
+            if page.locator(".explain .card").count() < 2:
+                problems.append("explanation cards missing")
             print(f"{lang} {name or 'index.html'}: {'ok' if not problems else '; '.join(problems)} ({t1} → {t2})")
             failures += problems
             page.close()
