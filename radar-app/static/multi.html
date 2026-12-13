@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-en="Kalman Radar: four targets">칼만 레이더: 다중 표적</title>
+<title data-en="Kalman Radar: four targets" data-ja="カルマンレーダー：4目標">칼만 레이더: 다중 표적</title>
 <script src="common.js"></script>
 <script type="module" src="sim.js"></script>
 <style>
@@ -57,41 +57,42 @@
 <body>
 <header>
   <h1><a href="./" style="color:inherit;text-decoration:none">KALMAN RADAR</a></h1>
-  <span class="sub" data-en="Four targets · run &lt;b id=&quot;sRun&quot;&gt;–&lt;/b&gt;">다중 표적 · <b id="sRun">–</b>회차</span>
-  <span class="sub"><span data-en="Time">시각</span> <b id="sTime">–</b></span>
-  <span class="sub"><span data-en="Nearest target">가장 가까운 표적</span> <b id="sRange">–</b></span>
-  <span class="sub" id="speedSeg"><span data-en="Speed">배속</span>
+  <span class="sub" data-en="Four targets · run &lt;b id=&quot;sRun&quot;&gt;–&lt;/b&gt;" data-ja="4目標・第&lt;b id=&quot;sRun&quot;&gt;–&lt;/b&gt;回">다중 표적 · <b id="sRun">–</b>회차</span>
+  <span class="sub"><span data-en="Time" data-ja="時刻">시각</span> <b id="sTime">–</b></span>
+  <span class="sub"><span data-en="Nearest target" data-ja="最も近い目標">가장 가까운 표적</span> <b id="sRange">–</b></span>
+  <span class="sub" id="speedSeg"><span data-en="Speed" data-ja="倍速">배속</span>
     <button data-s="1" style="margin-left:8px">×1</button><button data-s="4">×4</button><button data-s="8" class="on">×8</button><button data-s="16">×16</button>
   </span>
-  <button id="restart" data-en="Restart">다시 시작</button>
-  <span class="nav"><a href="intercept.html" data-en="Approaching target">접근 표적 탐지</a><a href="/cinematic2" class="desktop-only" data-en="Cinematic replay">시네마틱 재생</a><a href="./" data-en="Radar comparison">레이더 비교 화면</a><a href="classic.html" data-en="Single radar">단일 레이더</a></span>
+  <button id="restart" data-en="Restart" data-ja="やり直す">다시 시작</button>
+  <span class="nav"><a href="intercept.html" data-en="Approaching target" data-ja="接近目標の探知">접근 표적 탐지</a><a href="/cinematic2" class="desktop-only" data-en="Cinematic replay" data-ja="シネマティック再生">시네마틱 재생</a><a href="./" data-en="Radar comparison" data-ja="レーダー比較">레이더 비교 화면</a><a href="classic.html" data-en="Single radar" data-ja="単一レーダー">단일 레이더</a></span>
 </header>
 <main>
   <section>
-    <div class="tag mech" data-en="Mech. · track-while-scan (TWS)">기계식 · 탐색하며 추적 (TWS)</div>
+    <div class="tag mech" data-en="Mech. · track-while-scan (TWS)" data-ja="機械式・捜索中追尾（TWS）">기계식 · 탐색하며 추적 (TWS)</div>
     <div class="badge" id="badge0"></div>
     <canvas id="scope0"></canvas>
-    <div><div class="board mech" id="board0"></div><div class="note" data-en="The antenna keeps scanning the whole sector. It sees all four, but takes 4 s to come back to any one target.">안테나가 구역 전체를 계속 스캔한다. 네 대를 모두 보지만, 한 표적을 다시 보기까지 4초가 걸린다.</div></div>
+    <div><div class="board mech" id="board0"></div><div class="note" data-en="The antenna keeps scanning the whole sector. It sees all four, but takes 4 s to come back to any one target." data-ja="アンテナが空域全体を走査し続けます。4機すべてを見ますが、同じ目標をもう一度見るまで4秒かかります。">안테나가 구역 전체를 계속 스캔한다. 네 대를 모두 보지만, 한 표적을 다시 보기까지 4초가 걸린다.</div></div>
     <div class="facts" id="facts0"></div>
   </section>
   <section>
-    <div class="tag lock" data-en="Mech. · single-target track (STT)">기계식 · 단일 표적 추적 (STT)</div>
+    <div class="tag lock" data-en="Mech. · single-target track (STT)" data-ja="機械式・単目標追尾（STT）">기계식 · 단일 표적 추적 (STT)</div>
     <div class="badge" id="badge1"></div>
     <canvas id="scope1"></canvas>
-    <div><div class="board lock" id="board1"></div><div class="note" data-en="Once the first track is confirmed, the antenna locks on that target. It is updated every 0.1 s, but the search stops, so the others disappear.">첫 트랙이 확정되면 안테나를 그 표적에 고정한다. 그 표적은 0.1초마다 갱신되지만, 탐색을 멈추므로 나머지는 보이지 않는다.</div></div>
+    <div><div class="board lock" id="board1"></div><div class="note" data-en="Once the first track is confirmed, the antenna locks on that target. It is updated every 0.1 s, but the search stops, so the others disappear." data-ja="最初のトラックが確定すると、アンテナをその目標に固定します。0.1秒ごとに更新されますが、捜索が止まるので他の目標は見えなくなります。">첫 트랙이 확정되면 안테나를 그 표적에 고정한다. 그 표적은 0.1초마다 갱신되지만, 탐색을 멈추므로 나머지는 보이지 않는다.</div></div>
     <div class="facts" id="facts1"></div>
   </section>
   <section>
-    <div class="tag aesa" data-en="AESA · searching and tracking at once">AESA · 탐색과 추적을 동시에</div>
+    <div class="tag aesa" data-en="AESA · searching and tracking at once" data-ja="AESA・捜索と追尾を同時に">AESA · 탐색과 추적을 동시에</div>
     <div class="badge" id="badge2"></div>
     <canvas id="scope2"></canvas>
-    <div><div class="board aesa" id="board2"></div><div class="note" data-en="The beam moves instantly, so track beams fit between search beams. It keeps searching and updates all four as often as needed.">빔을 순간적으로 옮길 수 있어 탐색 빔 사이사이에 추적 빔을 보낸다. 탐색을 계속하면서 네 대를 모두 필요한 만큼 자주 갱신한다.</div></div>
+    <div><div class="board aesa" id="board2"></div><div class="note" data-en="The beam moves instantly, so track beams fit between search beams. It keeps searching and updates all four as often as needed." data-ja="ビームを瞬時に動かせるので、捜索ビームの合間に追尾ビームを送ります。捜索を続けながら、4機すべてを必要なだけ頻繁に更新します。">빔을 순간적으로 옮길 수 있어 탐색 빔 사이사이에 추적 빔을 보낸다. 탐색을 계속하면서 네 대를 모두 필요한 만큼 자주 갱신한다.</div></div>
     <div class="facts" id="facts2"></div>
   </section>
 </main>
 <footer>
   <span data-en="An educational simulation in which three radars watch the same four targets from the same position. Detection ranges and scan rates are illustrative assumptions, not real equipment performance.
-  White aircraft = true position (unknown to the radars) · faint dots = measurements · colored squares = Kalman filter tracks · lines = track beams">레이더 세 대가 같은 위치에서 같은 표적 네 대를 본다고 가정한 교육용 시뮬레이션. 탐지 거리와 주사 속도는 설명용 가정값이며 실제 장비 성능이 아니다.
+  White aircraft = true position (unknown to the radars) · faint dots = measurements · colored squares = Kalman filter tracks · lines = track beams" data-ja="3基のレーダーが同じ位置から同じ4目標を見ると仮定した教育用シミュレーションです。探知距離と走査速度は説明のための仮定値で、実際の装備の性能ではありません。
+  白い機体＝真値（レーダーは知らない）・薄い点＝測定値・色付きの四角＝カルマンフィルタのトラック・線＝追尾ビーム">레이더 세 대가 같은 위치에서 같은 표적 네 대를 본다고 가정한 교육용 시뮬레이션. 탐지 거리와 주사 속도는 설명용 가정값이며 실제 장비 성능이 아니다.
   흰 기체 = 참값(레이더는 모른다) · 옅은 점 = 측정값 · 색 사각형 = 칼만 필터의 트랙 · 선 = 추적 빔</span>
 </footer>
 <script>
@@ -237,18 +238,18 @@ function updateText() {
   $("sRange").textContent = km(Math.min(...state.targets.map((g) => g.range)));
   state.radars.forEach((s, i) => {
     const badge = $("badge" + i);
-    badge.textContent = state.finished ? L("회차 종료", "Run over") : s.locked ? L("T" + (s.lockTarget + 1) + "에 고정 · 탐색 중지", "Locked on T" + (s.lockTarget + 1) + " · search stopped") : L("추적 ", "Tracking ") + `${s.tracked} / ${state.targets.length}`;
+    badge.textContent = state.finished ? L("회차 종료", "Run over", "この回は終了") : s.locked ? L("T" + (s.lockTarget + 1) + "에 고정 · 탐색 중지", "Locked on T" + (s.lockTarget + 1) + " · search stopped", "T" + (s.lockTarget + 1) + "に固定・捜索停止") : L("추적 ", "Tracking ", "追尾 ") + `${s.tracked} / ${state.targets.length}`;
     badge.style.color = s.tracked ? COLOR[i] : DIM;
     $("board" + i).innerHTML = state.targets.map((g, j) => {
       const sc = s.scores[j];
-      return `<div class="cell ${sc.tracked ? "on" : "off"}">T${j + 1} · ${km(g.range)}<b>${sc.tracked ? L("오차 ", "error ") + sc.err + " m" : L("미추적", "not tracked")}</b></div>`;
+      return `<div class="cell ${sc.tracked ? "on" : "off"}">T${j + 1} · ${km(g.range)}<b>${sc.tracked ? L("오차 ", "error ", "誤差 ") + sc.err + " m" : L("미추적", "not tracked", "未追尾")}</b></div>`;
     }).join("");
     const fact = (label, value) => `<div>${label}<b>${value}</b></div>`;
     const avg = state.avg[i];
     $("facts" + i).innerHTML =
-      fact(L("지금 추적 중", "Tracking now"), s.tracked + " / " + state.targets.length) +
-      fact(L(`끝날 때 평균 (${state.runs}회)`, `Avg. at end (${state.runs})`), state.runs ? avg.end.toFixed(2) + L("대", "") : "–") +
-      fact(L("고정 표적 오차 평균", "Locked-target error"), state.runs && avg.rmse !== null ? avg.rmse + " m" : "–");
+      fact(L("지금 추적 중", "Tracking now", "現在追尾中"), s.tracked + " / " + state.targets.length) +
+      fact(L(`끝날 때 평균 (${state.runs}회)`, `Avg. at end (${state.runs})`, `終了時の平均（${state.runs}回）`), state.runs ? avg.end.toFixed(2) + L("대", "", "") : "–") +
+      fact(L("고정 표적 오차 평균", "Locked-target error", "固定目標の誤差"), state.runs && avg.rmse !== null ? avg.rmse + " m" : "–");
   });
 }
 

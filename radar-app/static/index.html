@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-en="Kalman Radar: Mechanical vs AESA">칼만 레이더: 기계식 vs AESA</title>
+<title data-en="Kalman Radar: Mechanical vs AESA" data-ja="カルマンレーダー：機械走査 vs AESA">칼만 레이더: 기계식 vs AESA</title>
 <script src="common.js"></script>
 <script type="module" src="sim.js"></script>
 <style>
@@ -83,6 +83,7 @@
   .k-corr { border-top: 3px solid var(--text); transform: translateY(5px); }
   .k-est { border: 1.5px solid var(--text); background: rgba(207,227,220,.15); }
   .k-beam { border-top: 2px solid var(--aesa); transform: translateY(5px); }
+  .k-search { background: rgba(55,214,122,.45); clip-path: polygon(0 100%, 100% 0, 100% 100%); }
   #charts { display: grid; grid-auto-rows: 1fr; }
   #charts div { position: relative; min-height: 0; }
   @media (max-width: 1100px) {
@@ -93,45 +94,46 @@
 <body>
 <header>
   <h1>KALMAN RADAR</h1>
-  <span class="sub" data-en="Same targets · same measurement accuracy, 2 radars × 2 filters">같은 표적 · 같은 측정 정밀도, 레이더 2종 × 필터 2종</span>
-  <span class="sub"><span data-en="Time">시각</span> <b id="sTime">–</b></span>
-  <span class="seg" id="filterSeg"><span data-en="Filter">필터</span>
-    <button data-f="cv" class="on" title="constant-velocity EKF" data-en="CV EKF">등속 EKF</button><button data-f="imm">IMM</button>
+  <span class="sub" data-en="Same targets · 2 radars × 2 filters" data-ja="同じ目標・同じ測定精度で、レーダー2種 × フィルタ2種">같은 표적 · 같은 측정 정밀도, 레이더 2종 × 필터 2종</span>
+  <span class="sub"><span data-en="Time" data-ja="時刻">시각</span> <b id="sTime">–</b></span>
+  <span class="seg" id="filterSeg"><span data-en="Filter" data-ja="フィルタ">필터</span>
+    <button data-f="cv" class="on" title="constant-velocity EKF" data-en="CV EKF" data-ja="等速EKF">등속 EKF</button><button data-f="imm">IMM</button>
   </span>
-  <label><input type="checkbox" id="tTruth"> <span data-en="Show all true positions">참값 모두 표시</span></label>
-  <a href="intercept.html" data-en="Approaching target →">접근 표적 탐지 →</a><a href="multi.html" style="margin-left:14px" data-en="Four targets →">표적 네 대 →</a><a href="classic.html" style="margin-left:14px" data-en="Single radar 2D·3D →">단일 레이더 2D·3D →</a>
+  <label><input type="checkbox" id="tTruth"> <span data-en="Show true positions" data-ja="真値をすべて表示">참값 모두 표시</span></label>
+  <a href="intercept.html" data-en="Approaching target →" data-ja="接近目標の探知 →">접근 표적 탐지 →</a><a href="multi.html" style="margin-left:14px" data-en="Four targets →" data-ja="4目標 →">표적 네 대 →</a><a href="classic.html" style="margin-left:14px" data-en="Single radar →" data-ja="単一レーダー 2D・3D →">단일 레이더 2D·3D →</a>
 </header>
 <main>
-  <section class="scope"><div class="tag mech" data-en="Mechanical radar<small>antenna turns once every 4 s</small>">기계식 레이더<small>안테나가 4초에 한 바퀴 회전</small></div><canvas id="scope0"></canvas></section>
-  <section class="scope"><div class="tag aesa" data-en="AESA radar<small>search beam + a track beam per target</small>">AESA 레이더<small>탐색 빔 + 표적별 추적 빔</small></div><canvas id="scope1"></canvas></section>
+  <section class="scope"><div class="tag mech" data-en="Mechanical radar<small>antenna turns once every 4 s</small>" data-ja="機械走査レーダー<small>アンテナが4秒で1回転</small>">기계식 레이더<small>안테나가 4초에 한 바퀴 회전</small></div><canvas id="scope0"></canvas></section>
+  <section class="scope"><div class="tag aesa" data-en="AESA radar<small>search beam hops in random order + a track beam per target</small>" data-ja="AESAレーダー<small>捜索ビームはランダムな順に移動 ＋ 目標ごとの追尾ビーム</small>">AESA 레이더<small>탐색 빔은 임의 순서로 이동 + 표적별 추적 빔</small></div><canvas id="scope1"></canvas></section>
   <section id="side">
-    <h2 data-en="Running comparison">누적 비교</h2>
+    <h2 data-en="Running comparison" data-ja="累積比較">누적 비교</h2>
     <table>
       <thead>
-        <tr><th></th><th colspan="2" id="hCv" data-en="CV EKF">등속 EKF</th><th colspan="2" id="hImm">IMM</th></tr>
-        <tr><th></th><th class="mech" data-en="Mech.">기계식</th><th class="aesa">AESA</th><th class="mech" data-en="Mech.">기계식</th><th class="aesa">AESA</th></tr>
+        <tr><th></th><th colspan="2" id="hCv" data-en="CV EKF" data-ja="等速EKF">등속 EKF</th><th colspan="2" id="hImm">IMM</th></tr>
+        <tr><th></th><th class="mech" data-en="Mech." data-ja="機械式">기계식</th><th class="aesa">AESA</th><th class="mech" data-en="Mech." data-ja="機械式">기계식</th><th class="aesa">AESA</th></tr>
       </thead>
       <tbody id="cmp"></tbody>
     </table>
-    <h2 data-en="Target to inspect (or click a scope)">상세를 볼 표적 (스코프를 클릭해도 선택됨)</h2>
+    <h2 data-en="Target to inspect (or click a scope)" data-ja="詳しく見る目標（スコープをクリックしても選べます）">상세를 볼 표적 (스코프를 클릭해도 선택됨)</h2>
     <div id="chips"></div>
     <div id="selInfo"></div>
-    <h2 style="margin-top:8px" data-en="How to read the processing view">처리 과정 화면 읽는 법</h2>
+    <h2 style="margin-top:8px" data-en="How to read the processing view" data-ja="処理過程の見方">처리 과정 화면 읽는 법</h2>
     <ul id="legend">
-      <li data-en="&lt;i class=&quot;k-truth&quot;&gt;&lt;/i&gt;True position (where the aircraft really is)"><i class="k-truth"></i>참값 (실제 항공기 위치)</li>
-      <li data-en="&lt;i class=&quot;k-det&quot;&gt;&lt;/i&gt;Measurement: a radar reading with noise"><i class="k-det"></i>측정값: 잡음이 섞인 레이더 측정</li>
-      <li data-en="&lt;i class=&quot;k-pred&quot;&gt;&lt;/i&gt;Dashed circle: predicted position and ±σ just before the measurement"><i class="k-pred"></i>점선 원: 측정 직전의 예측 위치와 ±σ</li>
-      <li data-en="&lt;i class=&quot;k-corr&quot;&gt;&lt;/i&gt;Thick line: how far the update moved the prediction"><i class="k-corr"></i>굵은 선: 예측에서 보정된 위치로 옮긴 만큼</li>
-      <li data-en="&lt;i class=&quot;k-est&quot;&gt;&lt;/i&gt;Square and circle: current estimate and ±σ. The circle grows while no measurement arrives"><i class="k-est"></i>사각형과 원: 현재 추정과 ±σ. 측정이 없는 동안 원이 커진다</li>
-      <li data-en="&lt;i class=&quot;k-beam&quot;&gt;&lt;/i&gt;Blue lines on the AESA scope: track beams (red: the beam missed)"><i class="k-beam"></i>AESA 스코프의 파란 선: 추적 빔 (빨강은 놓친 빔)</li>
+      <li data-en="&lt;i class=&quot;k-truth&quot;&gt;&lt;/i&gt;True position (where the aircraft really is)" data-ja="&lt;i class=&quot;k-truth&quot;&gt;&lt;/i&gt;真値（航空機の実際の位置）"><i class="k-truth"></i>참값 (실제 항공기 위치)</li>
+      <li data-en="&lt;i class=&quot;k-det&quot;&gt;&lt;/i&gt;Measurement: a radar reading with noise" data-ja="&lt;i class=&quot;k-det&quot;&gt;&lt;/i&gt;測定値：雑音を含むレーダーの測定"><i class="k-det"></i>측정값: 잡음이 섞인 레이더 측정</li>
+      <li data-en="&lt;i class=&quot;k-pred&quot;&gt;&lt;/i&gt;Dashed circle: predicted position and ±σ just before the measurement" data-ja="&lt;i class=&quot;k-pred&quot;&gt;&lt;/i&gt;破線の円：測定直前の予測位置と±σ"><i class="k-pred"></i>점선 원: 측정 직전의 예측 위치와 ±σ</li>
+      <li data-en="&lt;i class=&quot;k-corr&quot;&gt;&lt;/i&gt;Thick line: how far the update moved the prediction" data-ja="&lt;i class=&quot;k-corr&quot;&gt;&lt;/i&gt;太い線：更新で予測位置を動かした量"><i class="k-corr"></i>굵은 선: 예측에서 보정된 위치로 옮긴 만큼</li>
+      <li data-en="&lt;i class=&quot;k-est&quot;&gt;&lt;/i&gt;Square and circle: current estimate and ±σ. The circle grows while no measurement arrives" data-ja="&lt;i class=&quot;k-est&quot;&gt;&lt;/i&gt;四角と円：現在の推定と±σ。測定がない間は円が大きくなる"><i class="k-est"></i>사각형과 원: 현재 추정과 ±σ. 측정이 없는 동안 원이 커진다</li>
+      <li data-en="&lt;i class=&quot;k-search&quot;&gt;&lt;/i&gt;Green wedges on the AESA scope: search beam cells (random order)" data-ja="&lt;i class=&quot;k-search&quot;&gt;&lt;/i&gt;AESAの緑の扇形：捜索ビームの位置（順序はランダム）"><i class="k-search"></i>AESA의 초록 부채꼴: 탐색 빔이 비춘 칸 (순서는 임의)</li>
+      <li data-en="&lt;i class=&quot;k-beam&quot;&gt;&lt;/i&gt;Blue lines on the AESA scope: track beams (red: the beam missed)" data-ja="&lt;i class=&quot;k-beam&quot;&gt;&lt;/i&gt;AESAスコープの青い線：追尾ビーム（赤は外れたビーム）"><i class="k-beam"></i>AESA 스코프의 파란 선: 추적 빔 (빨강은 놓친 빔)</li>
     </ul>
   </section>
   <section class="pipe">
-    <div class="tag mech"><span data-en="Processing · mechanical">처리 과정 · 기계식</span><small class="fname"></small></div>
+    <div class="tag mech"><span data-en="Processing · mechanical" data-ja="処理過程・機械式">처리 과정 · 기계식</span><small class="fname"></small></div>
     <canvas id="zoom0"></canvas><ol id="steps0"></ol>
   </section>
   <section class="pipe">
-    <div class="tag aesa"><span data-en="Processing · AESA">처리 과정 · AESA</span><small class="fname"></small></div>
+    <div class="tag aesa"><span data-en="Processing · AESA" data-ja="処理過程・AESA">처리 과정 · AESA</span><small class="fname"></small></div>
     <canvas id="zoom1"></canvas><ol id="steps1"></ol>
   </section>
   <section id="charts">
@@ -235,10 +237,14 @@ function drawScope(idx) {
     ctx.strokeStyle = "rgba(140,255,190,.9)"; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R * Math.cos(sweep), cy - R * Math.sin(sweep)); ctx.stroke();
   } else {
-    // 전자 조향: 탐색 빔은 3° 칸씩 건너뛰며 움직이고, 추적 빔은 트랙마다 따로 나간다
-    const STEP = 3 * Math.PI / 180, a0 = Math.floor(sweep / STEP) * STEP;
-    ctx.fillStyle = "rgba(55,214,122,.28)";
-    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, -(a0 + STEP), -a0); ctx.closePath(); ctx.fill();
+    // 전자 조향: 안테나는 돌지 않는다. 탐색 빔은 3° 칸 120개를 프레임마다 새로 섞은 순서로
+    // 건너뛰며 비추고(잠깐 남는 초록 부채꼴), 추적 빔은 트랙마다 따로 나간다.
+    const HALF = 1.5 * Math.PI / 180;
+    for (const [az, age] of radar.search || []) {
+      const alpha = Math.max(0, 1 - (age + dt) / 0.4);
+      ctx.fillStyle = `rgba(55,214,122,${0.45 * alpha})`;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, -(az + HALF), -(az - HALF)); ctx.closePath(); ctx.fill();
+    }
     for (const [x, y, , age, hit] of radar.beams) {
       const alpha = Math.max(0, 1 - (age + dt) / 0.5);
       const [px, py] = P(x, y);
@@ -261,7 +267,7 @@ function drawScope(idx) {
     ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = 1; diamond(ctx, px, py, 5); ctx.stroke();
     if (i === sel) {
       ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(px, py, 17, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = "#fff"; ctx.fillText(L("표적 ", "Target ") + NAMES[i], px + 20, py + 18);
+      ctx.fillStyle = "#fff"; ctx.fillText(L("표적 ", "Target ", "目標 ") + NAMES[i], px + 20, py + 18);
     }
   });
   // 트랙
@@ -317,12 +323,12 @@ function drawZoom(idx) {
   // 참값
   const [tx, ty] = P(truth);
   ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.3; diamond(ctx, tx, ty, 6); ctx.stroke();
-  ctx.fillStyle = "#fff"; ctx.fillText(L("참값", "Truth"), tx + 9, ty + 14);
+  ctx.fillStyle = "#fff"; ctx.fillText(L("참값", "Truth", "真値"), tx + 9, ty + 14);
 
   const track = radar.tracks.find((t) => t.id === radar.sel.track);
   if (!track) {
     ctx.fillStyle = css("--miss"); ctx.textAlign = "center";
-    ctx.fillText(L("확정 트랙 없음: 아직 확정 전이거나 놓쳤다", "No confirmed track: not confirmed yet, or lost"), cx, h - 30);
+    ctx.fillText(L("확정 트랙 없음: 아직 확정 전이거나 놓쳤다", "No confirmed track: not confirmed yet, or lost", "確定トラックなし：まだ確定前か、見失った"), cx, h - 30);
     return;
   }
   // 마지막 갱신: 예측 위치(점선 원 = 예측 ±σ) → 측정값 → 보정된 위치
@@ -349,12 +355,12 @@ function drawZoom(idx) {
   ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(ex, ey); ctx.stroke();
   ctx.fillStyle = color; ctx.textAlign = "right";
-  ctx.fillText(L("오차 ", "Error ") + dist(est, truth).toFixed(0) + " m · σ " + track.sigma + " m", w - 8, h - 12);
+  ctx.fillText(L("오차 ", "Error ", "誤差 ") + dist(est, truth).toFixed(0) + " m · σ " + track.sigma + " m", w - 8, h - 12);
 }
 
 // IMM 모드 확률: 직선 / 좌선회 / 우선회
 function modeBar(mu, idx) {
-  const names = [L("직선", "Straight"), L("좌선회", "Left turn"), L("우선회", "Right turn")];
+  const names = [L("직선", "Straight", "直進"), L("좌선회", "Left turn", "左旋回"), L("우선회", "Right turn", "右旋回")];
   const top = mu.indexOf(Math.max(...mu));
   return mu.map((m, i) => `${i === top ? "<em>" : ""}${names[i]} ${(100 * m).toFixed(0)}%${i === top ? "</em>" : ""}`).join(" · ") +
     `<span class="bar"><i style="width:${100 * mu[0]}%;opacity:.3"></i><i style="width:${100 * mu[1]}%"></i><i style="width:${100 * mu[2]}%;opacity:.6"></i></span>`;
@@ -363,21 +369,21 @@ function modeBar(mu, idx) {
 function updateSteps(idx) {
   const radar = state.radars[idx], e = radar.sel.event, mech = radar.kind === "mech";
   const li = (n, title, body) => `<li><b class="${mech ? "mech" : "aesa"}">${n}</b><b>${title}</b><span>${body}</span></li>`;
-  const beam = mech ? L("안테나가 표적 방위를 지나갈 때만 측정", "Measures only when the antenna sweeps past the target")
-    : L("예측 위치로 추적 빔을 직접 조사", "Points a track beam straight at the predicted position");
+  const beam = mech ? L("안테나가 표적 방위를 지나갈 때만 측정", "Measures only when the antenna sweeps past the target", "アンテナが目標の方位を通過するときだけ測定")
+    : L("예측 위치로 추적 빔을 직접 조사", "Points a track beam straight at the predicted position", "予測位置へ追尾ビームを直接向ける");
   if (!e) {
-    $("steps" + idx).innerHTML = li("①", L("빔", "Beam"), beam) + li("②", L("측정", "Measure"), L("이 표적의 확정 트랙이 없다", "No confirmed track for this target"));
+    $("steps" + idx).innerHTML = li("①", L("빔", "Beam", "ビーム"), beam) + li("②", L("측정", "Measure", "測定"), L("이 표적의 확정 트랙이 없다", "No confirmed track for this target", "この目標の確定トラックがない"));
     return;
   }
   const residual = dist(e.meas, e.pred), correction = dist(e.post, e.pred);
   const range = Math.hypot(...e.meas) / 1000;
   $("steps" + idx).innerHTML =
-    li("①", L("빔", "Beam"), beam) +
-    li("②", L("측정", "Measure"), L(`<em>${e.age.toFixed(1)} s</em> 전, 거리 <em>${range.toFixed(1)} km</em>`, `<em>${e.age.toFixed(1)} s</em> ago, range <em>${range.toFixed(1)} km</em>`)) +
-    li("③", L("예측", "Predict"), L(`<em>${e.dt.toFixed(1)} s</em> 동안 σ <em>${e.prevSigma}</em> → <em>${e.predSigma} m</em>`, `σ <em>${e.prevSigma}</em> → <em>${e.predSigma} m</em> over <em>${e.dt.toFixed(1)} s</em>`)) +
-    li("④", L("연관", "Associate"), `d² = <em>${e.d2.toFixed(1)}</em> (${L("게이트", "gate")} ${state.gate.toFixed(1)})`) +
-    li("⑤", L("보정", "Update"), L(`잔차 <em>${residual.toFixed(0)} m</em> 중 <em>${correction.toFixed(0)} m</em> 반영, σ → <em>${e.postSigma} m</em>`, `moved <em>${correction.toFixed(0)} m</em> of the <em>${residual.toFixed(0)} m</em> residual, σ → <em>${e.postSigma} m</em>`)) +
-    (radar.sel.mu ? li("⑥", L("모드", "Mode"), modeBar(radar.sel.mu, idx)) : "");
+    li("①", L("빔", "Beam", "ビーム"), beam) +
+    li("②", L("측정", "Measure", "測定"), L(`<em>${e.age.toFixed(1)} s</em> 전, 거리 <em>${range.toFixed(1)} km</em>`, `<em>${e.age.toFixed(1)} s</em> ago, range <em>${range.toFixed(1)} km</em>`, `<em>${e.age.toFixed(1)} 秒</em>前、距離 <em>${range.toFixed(1)} km</em>`)) +
+    li("③", L("예측", "Predict", "予測"), L(`<em>${e.dt.toFixed(1)} s</em> 동안 σ <em>${e.prevSigma}</em> → <em>${e.predSigma} m</em>`, `σ <em>${e.prevSigma}</em> → <em>${e.predSigma} m</em> over <em>${e.dt.toFixed(1)} s</em>`, `<em>${e.dt.toFixed(1)} 秒</em>の間に σ <em>${e.prevSigma}</em> → <em>${e.predSigma} m</em>`)) +
+    li("④", L("연관", "Associate", "関連付け"), `d² = <em>${e.d2.toFixed(1)}</em> (${L("게이트", "gate", "ゲート")} ${state.gate.toFixed(1)})`) +
+    li("⑤", L("보정", "Update", "更新"), L(`잔차 <em>${residual.toFixed(0)} m</em> 중 <em>${correction.toFixed(0)} m</em> 반영, σ → <em>${e.postSigma} m</em>`, `moved <em>${correction.toFixed(0)} m</em> of the <em>${residual.toFixed(0)} m</em> residual, σ → <em>${e.postSigma} m</em>`, `残差 <em>${residual.toFixed(0)} m</em> のうち <em>${correction.toFixed(0)} m</em> を反映、σ → <em>${e.postSigma} m</em>`)) +
+    (radar.sel.mu ? li("⑥", L("모드", "Mode", "モード"), modeBar(radar.sel.mu, idx)) : "");
 }
 
 // ── 60초 기록: 불확실성 톱니와 실제 오차 ───────────────────────────
@@ -403,7 +409,7 @@ function drawChart(id, col, title, fixedTop) {
     ctx.fillText(v.toFixed(0), ML - 6, Y(v) + 4);
   }
   ctx.textAlign = "center";
-  for (const age of [60, 40, 20, 0]) ctx.fillText(age ? "−" + age + "s" : L("지금", "now"), X(age), h - 6);
+  for (const age of [60, 40, 20, 0]) ctx.fillText(age ? "−" + age + "s" : L("지금", "now", "現在"), X(age), h - 6);
   state.radars.forEach((radar, idx) => {
     ctx.strokeStyle = COLOR[idx]; ctx.lineWidth = 1.6; ctx.beginPath();
     let pen = false;
@@ -429,13 +435,13 @@ function updateSide() {
   const stats = state.allStats, active = state.imm ? [2, 3] : [0, 1];
   $("hCv").className = state.imm ? "" : "on"; $("hImm").className = state.imm ? "on" : "";
   const rows = [
-    [L("측정 오차", "Measurement error"), "rawRmse", "m", 0, false],
-    [L("추적 오차 (갱신 직후)", "Track error (after update)"), "updRmse", "m", 0, true],
-    [L("추적 오차 (연속)", "Track error (continuous)"), "trkRmse", "m", 0, true],
-    [L("갱신 간격", "Update interval"), "interval", "s", 1, false],
-    [L("확정 시간", "Time to confirm"), "confirm", "s", 1, false],
-    [L("미추적 비율", "Untracked time"), "untracked", "%", 1, false],
-    [L("추적 빔 시간", "Track beam time"), "load", "%", 1, false],
+    [L("측정 오차", "Measurement error", "測定誤差"), "rawRmse", "m", 0, false],
+    [L("추적 오차 (갱신 직후)", "Track error (after update)", "追尾誤差（更新直後）"), "updRmse", "m", 0, true],
+    [L("추적 오차 (연속)", "Track error (continuous)", "追尾誤差（連続）"), "trkRmse", "m", 0, true],
+    [L("갱신 간격", "Update interval", "更新間隔"), "interval", "s", 1, false],
+    [L("확정 시간", "Time to confirm", "確定までの時間"), "confirm", "s", 1, false],
+    [L("미추적 비율", "Untracked time", "未追尾の割合"), "untracked", "%", 1, false],
+    [L("추적 빔 시간", "Track beam time", "追尾ビームの時間"), "load", "%", 1, false],
   ];
   $("cmp").innerHTML = rows.map(([name, key, unit, digits, compare]) => {
     const best = Math.min(...stats.map((st) => st[key]));
@@ -452,12 +458,12 @@ function updateSide() {
   const g = state.targets[sel];
   if (g) {
     const speed = Math.hypot(g[3], g[4]), turn = g[6], gload = speed * Math.abs(turn) * Math.PI / 180 / 9.81;
-    const trackName = (r) => (r.sel.track ? "T" + pad(r.sel.track, 2) : L("없음", "none"));
-    $("selInfo").innerHTML = L(`표적 ${NAMES[sel]}: 속도 <em>${speed.toFixed(0)} m/s</em>, 고도 <em>${(g[2] / 1000).toFixed(1)} km</em>, `, `Target ${NAMES[sel]}: speed <em>${speed.toFixed(0)} m/s</em>, altitude <em>${(g[2] / 1000).toFixed(1)} km</em>, `) +
-      (Math.abs(turn) > 0.1 ? `<em>${L("선회 중", "turning")} ${Math.abs(turn).toFixed(1)}°/s (${gload.toFixed(1)} g)</em>` : L("직선 비행", "flying straight")) +
-      `<br>${L("트랙: 기계식", "Tracks: mechanical")} ${trackName(state.radars[0])}, AESA ${trackName(state.radars[1])}`;
+    const trackName = (r) => (r.sel.track ? "T" + pad(r.sel.track, 2) : L("없음", "none", "なし"));
+    $("selInfo").innerHTML = L(`표적 ${NAMES[sel]}: 속도 <em>${speed.toFixed(0)} m/s</em>, 고도 <em>${(g[2] / 1000).toFixed(1)} km</em>, `, `Target ${NAMES[sel]}: speed <em>${speed.toFixed(0)} m/s</em>, altitude <em>${(g[2] / 1000).toFixed(1)} km</em>, `, `目標 ${NAMES[sel]}：速度 <em>${speed.toFixed(0)} m/s</em>、高度 <em>${(g[2] / 1000).toFixed(1)} km</em>、`) +
+      (Math.abs(turn) > 0.1 ? `<em>${L("선회 중", "turning", "旋回中")} ${Math.abs(turn).toFixed(1)}°/s (${gload.toFixed(1)} g)</em>` : L("직선 비행", "flying straight", "直進飛行")) +
+      `<br>${L("트랙: 기계식", "Tracks: mechanical", "トラック：機械式")} ${trackName(state.radars[0])}, AESA ${trackName(state.radars[1])}`;
   }
-  for (const el of document.querySelectorAll(".fname")) el.textContent = (state.imm ? L("IMM 필터", "IMM filter") : L("등속 EKF", "CV EKF")) + L(" · 표적 주변 3 km", " · 3 km around the target");
+  for (const el of document.querySelectorAll(".fname")) el.textContent = (state.imm ? L("IMM 필터", "IMM filter", "IMMフィルタ") : L("등속 EKF", "CV EKF", "等速EKF")) + L(" · 표적 주변 3 km", " · 3 km around the target", "・目標の周囲3 km");
   updateSteps(0); updateSteps(1);
 }
 
@@ -478,11 +484,11 @@ $("chips").addEventListener("click", (e) => { const i = e.target.dataset.i; if (
 
 function frame() {
   drawScope(0); drawScope(1); drawZoom(0); drawZoom(1);
-  drawChart("chartSigma", 2, L("필터가 계산한 불확실성 σ [m] · 점은 측정으로 갱신된 순간", "Uncertainty σ computed by the filter [m] · dots mark updates from measurements"));
-  drawChart("chartErr", 1, L("실제 위치 오차 [m] · 참값과의 거리", "Actual position error [m] · distance from the true position"));
+  drawChart("chartSigma", 2, L("필터가 계산한 불확실성 σ [m] · 점은 측정으로 갱신된 순간", "Uncertainty σ computed by the filter [m] · dots mark updates from measurements", "フィルタが計算した不確かさ σ [m]・点は測定で更新された時点"));
+  drawChart("chartErr", 1, L("실제 위치 오차 [m] · 참값과의 거리", "Actual position error [m] · distance from the true position", "実際の位置誤差 [m]・真値からの距離"));
   const imm = !!(state && state.imm);
   if ($("turnBox").hidden === imm) $("turnBox").hidden = !imm;
-  if (imm) drawChart("chartTurn", 4, L("IMM이 판단한 선회 확률 [%] · 흰 띠는 실제 선회 구간", "Turn probability from the IMM [%] · white bands are actual turns"), 100);
+  if (imm) drawChart("chartTurn", 4, L("IMM이 판단한 선회 확률 [%] · 흰 띠는 실제 선회 구간", "Turn probability from the IMM [%] · white bands are actual turns", "IMMが判断した旋回確率 [%]・白い帯は実際の旋回区間"), 100);
   requestAnimationFrame(frame);
 }
 poll();

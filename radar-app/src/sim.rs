@@ -44,6 +44,10 @@ const TRACK_BEAM_HALF_WIDTH: f64 = 1.0 * DEG;
 const TRACK_DWELL: f64 = 0.01;
 /// 임시 트랙을 확인하러 다시 보는 간격 [s]
 const CONFIRM_LOOK_INTERVAL: f64 = 0.3;
+/// AESA 탐색 빔 위치의 수. 360°를 3° 칸 120개로 나눈다.
+const AESA_SEARCH_CELLS: usize = 120;
+/// 탐색 빔 한 칸에 머무는 시간 [s]. 120칸을 한 번씩 다 보는 탐색 프레임이 SCAN_PERIOD(4초)가 된다.
+const AESA_SEARCH_DWELL: f64 = SCAN_PERIOD / AESA_SEARCH_CELLS as f64;
 /// 확정 트랙 재방문 간격의 하한과 상한 [s]
 const MIN_REVISIT: f64 = 0.4;
 const MAX_REVISIT: f64 = 2.0;
@@ -102,8 +106,16 @@ pub struct Radar {
     pub kind: RadarKind,
     pub motion: Motion,
     pub tracker: Tracker,
-    /// 탐색 빔 방향 (수학 각도: 동쪽 0, 반시계 +). 시계 방향으로 돈다.
+    /// 탐색 빔 방향 (수학 각도: 동쪽 0, 반시계 +). 기계식은 시계 방향으로 돌고,
+    /// AESA는 마지막으로 본 탐색 칸의 가운데를 가리킨다.
     sweep: f64,
+    /// AESA 탐색 순서: 프레임마다 120칸을 새로 섞어 그 순서대로 본다.
+    search_order: Vec<usize>,
+    search_cursor: usize,
+    /// 다음 탐색 칸으로 넘어가기 전까지 남은 탐색 시간 [s]
+    search_budget: f64,
+    /// 최근에 본 탐색 칸 (가운데 방위각, 시각). 화면에 잠깐 남는다.
+    search_marks: VecDeque<(f64, f64)>,
     /// 추적 빔에 쓰는 시간의 비율 (0~1, 이동 평균)
     load: f64,
     detections: VecDeque<Detection>,
@@ -163,6 +175,10 @@ impl Radar {
             motion,
             tracker: Tracker::new(cfg),
             sweep: TAU / 4.0,
+            search_order: (0..AESA_SEARCH_CELLS).collect(),
+            search_cursor: AESA_SEARCH_CELLS,
+            search_budget: 0.0,
+            search_marks: VecDeque::new(),
             load: 0.0,
             detections: VecDeque::new(),
             beams: VecDeque::new(),
@@ -194,15 +210,19 @@ impl Radar {
     }
 
     fn step(&mut self, targets: &[Target], t: f64, dt: f64) {
-        let mut sweep_step = TAU / SCAN_PERIOD * dt;
-        if self.kind == RadarKind::Aesa {
-            // 추적 빔을 먼저 보내고, 남은 시간만큼만 탐색을 진행한다.
-            let looks = self.track_looks(targets, t);
-            let used = (looks as f64 * TRACK_DWELL / dt).min(0.9);
-            self.load += (used - self.load) * (dt / 2.0).min(1.0);
-            sweep_step *= 1.0 - used;
+        match self.kind {
+            RadarKind::Mechanical => self.search(targets, t, TAU / SCAN_PERIOD * dt),
+            RadarKind::Aesa => {
+                // 추적 빔을 먼저 보내고, 남은 시간만큼만 탐색을 진행한다.
+                let looks = self.track_looks(targets, t);
+                let used = (looks as f64 * TRACK_DWELL / dt).min(0.9);
+                self.load += (used - self.load) * (dt / 2.0).min(1.0);
+                self.search_cells(targets, t, dt * (1.0 - used));
+            }
         }
-        self.search(targets, t, sweep_step);
+        while self.search_marks.front().is_some_and(|m| t - m.1 > 0.4) {
+            self.search_marks.pop_front();
+        }
         self.tracker.prune(t, MAX_RANGE * 1.1);
         while self
             .detections
@@ -242,6 +262,50 @@ impl Radar {
                 t,
             });
             self.tracker.process(&z, t);
+        }
+    }
+
+    /// AESA 탐색: 안테나가 돌지 않고 빔만 전자적으로 옮긴다. 360°를 3° 칸으로 나누고,
+    /// 프레임마다 칸의 순서를 새로 섞어 한 칸씩 본다. 한 프레임에 모든 칸을 한 번씩 보므로
+    /// 탐색만 보면 기계식과 같은 4초 주기지만, 빔이 어느 방향으로 갈지는 정해져 있지 않다.
+    fn search_cells(&mut self, targets: &[Target], t: f64, time: f64) {
+        let width = TAU / AESA_SEARCH_CELLS as f64;
+        self.search_budget += time;
+        while self.search_budget >= AESA_SEARCH_DWELL {
+            self.search_budget -= AESA_SEARCH_DWELL;
+            if self.search_cursor >= AESA_SEARCH_CELLS {
+                for i in (1..AESA_SEARCH_CELLS).rev() {
+                    let j = ((self.rng.uniform() * (i + 1) as f64) as usize).min(i);
+                    self.search_order.swap(i, j);
+                }
+                self.search_cursor = 0;
+            }
+            let cell = self.search_order[self.search_cursor];
+            self.search_cursor += 1;
+            let start = -TAU / 2.0 + cell as f64 * width;
+            for target in targets {
+                let truth = target.pos;
+                let inside = (truth[1].atan2(truth[0]) - start).rem_euclid(TAU) < width;
+                if inside && truth.norm() < MAX_RANGE && self.rng.uniform() < SEARCH_PD {
+                    let z = self.measure(&truth, t);
+                    self.tracker.process(&z, t);
+                    self.score_update(&truth, t);
+                }
+            }
+            if self.rng.uniform() < CLUTTER_PER_SCAN / AESA_SEARCH_CELLS as f64 {
+                let z = Vector3::new(
+                    self.rng.range(5_000.0, MAX_RANGE * 0.95),
+                    wrap_angle(start + self.rng.uniform() * width),
+                    self.rng.range(2.0, 14.0) * DEG,
+                );
+                self.detections.push_back(Detection {
+                    pos: to_cartesian(&z),
+                    t,
+                });
+                self.tracker.process(&z, t);
+            }
+            self.sweep = wrap_angle(start + width / 2.0);
+            self.search_marks.push_back((self.sweep, t));
         }
     }
 
@@ -408,15 +472,20 @@ impl Radar {
                 "mech"
             },
             self.sweep,
-            TAU / SCAN_PERIOD
-                * (1.0
-                    - if self.kind == RadarKind::Aesa {
-                        self.load
-                    } else {
-                        0.0
-                    }),
+            // 화면이 다음 상태가 올 때까지 스윕을 이어 그리는 각속도. AESA는 돌지 않는다.
+            if self.kind == RadarKind::Aesa {
+                0.0
+            } else {
+                TAU / SCAN_PERIOD
+            },
             self.stats_json()
         );
+        let marks: Vec<String> = self
+            .search_marks
+            .iter()
+            .map(|(az, at)| format!("[{az:.4},{:.2}]", t - at))
+            .collect();
+        let _ = write!(s, "\"search\":[{}],", marks.join(","));
         let dets: Vec<String> = self
             .detections
             .iter()

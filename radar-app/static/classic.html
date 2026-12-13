@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-en="Kalman Radar: single radar">칼만 레이더: 단일 레이더</title>
+<title data-en="Kalman Radar: single radar" data-ja="カルマンレーダー：単一レーダー">칼만 레이더: 단일 레이더</title>
 <script src="common.js"></script>
 <script type="module" src="sim.js"></script>
 <style>
@@ -61,37 +61,37 @@
 <body>
 <header>
   <h1><a href="./" style="color:inherit;text-decoration:none">KALMAN RADAR</a></h1>
-  <span class="stat"><span data-en="Time">시각</span> <b id="sTime">–</b></span>
-  <span class="stat"><span data-en="Confirmed tracks">확정 트랙</span> <b id="sTracks">–</b></span>
-  <span class="stat"><span data-en="Measurement error">측정 오차</span> <b id="sRaw">–</b></span>
-  <span class="stat"><span data-en="Track error">추적 오차</span> <b id="sEst" class="good">–</b></span>
+  <span class="stat"><span data-en="Time" data-ja="時刻">시각</span> <b id="sTime">–</b></span>
+  <span class="stat"><span data-en="Confirmed tracks" data-ja="確定トラック">확정 트랙</span> <b id="sTracks">–</b></span>
+  <span class="stat"><span data-en="Measurement error" data-ja="測定誤差">측정 오차</span> <b id="sRaw">–</b></span>
+  <span class="stat"><span data-en="Track error" data-ja="追尾誤差">추적 오차</span> <b id="sEst" class="good">–</b></span>
   <span class="stat" id="sConn"></span>
   <div class="toggles">
-    <label><input type="checkbox" id="tDet" checked> <span data-en="Measurements">측정점</span></label>
-    <label><input type="checkbox" id="tTrail" checked> <span data-en="Trails">궤적</span></label>
-    <label><input type="checkbox" id="tTruth"> <span data-en="Truth">참값</span></label>
+    <label><input type="checkbox" id="tDet" checked> <span data-en="Measurements" data-ja="測定点">측정점</span></label>
+    <label><input type="checkbox" id="tTrail" checked> <span data-en="Trails" data-ja="航跡">궤적</span></label>
+    <label><input type="checkbox" id="tTruth"> <span data-en="Truth" data-ja="真値">참값</span></label>
   </div>
 </header>
 <main>
   <section id="ppiPane">
-    <div class="tag" data-en="2D plan view (PPI) · north is up">2D 평면 (PPI) · 북쪽이 위</div>
+    <div class="tag" data-en="2D plan view (PPI) · north is up" data-ja="2D平面（PPI）・上が北">2D 평면 (PPI) · 북쪽이 위</div>
     <canvas id="ppi"></canvas>
     <div class="legend">
-      <span><i style="border:1.5px solid var(--track)"></i><span data-en="Confirmed track">확정 트랙</span></span>
-      <span><i style="border:1.5px solid var(--dim)"></i><span data-en="Tentative track">임시 트랙</span></span>
-      <span><i style="background:var(--det);border-radius:50%"></i><span data-en="Measurement">측정점</span></span>
-      <span><i style="border:1.5px solid var(--truth);transform:rotate(45deg) scale(.8)"></i><span data-en="Truth">참값</span></span>
+      <span><i style="border:1.5px solid var(--track)"></i><span data-en="Confirmed track" data-ja="確定トラック">확정 트랙</span></span>
+      <span><i style="border:1.5px solid var(--dim)"></i><span data-en="Tentative track" data-ja="仮トラック">임시 트랙</span></span>
+      <span><i style="background:var(--det);border-radius:50%"></i><span data-en="Measurement" data-ja="測定点">측정점</span></span>
+      <span><i style="border:1.5px solid var(--truth);transform:rotate(45deg) scale(.8)"></i><span data-en="Truth" data-ja="真値">참값</span></span>
     </div>
   </section>
   <section>
-    <div class="tag" data-en="3D view · altitude exaggerated ×2">3D 공간 · 고도 2배 과장</div>
-    <div class="hint" data-en="Drag: rotate · wheel: zoom">드래그: 회전 · 휠: 확대</div>
+    <div class="tag" data-en="3D view · altitude exaggerated ×2" data-ja="3D空間・高度を2倍に強調">3D 공간 · 고도 2배 과장</div>
+    <div class="hint" data-en="Drag: rotate · wheel: zoom" data-ja="ドラッグ：回転・ホイール：拡大">드래그: 회전 · 휠: 확대</div>
     <canvas id="view3d"></canvas>
   </section>
   <section id="tablePane">
-    <div class="tag" data-en="Tracks">트랙 목록</div>
+    <div class="tag" data-en="Tracks" data-ja="トラック一覧">트랙 목록</div>
     <table>
-      <thead><tr><th>ID</th><th data-en="Range km">거리 km</th><th data-en="Bearing °">방위 °</th><th data-en="Alt. m">고도 m</th><th data-en="Speed m/s">속도 m/s</th><th data-en="Climb m/s">상승률 m/s</th><th>±σ m</th><th data-en="Updated">갱신</th></tr></thead>
+      <thead><tr><th>ID</th><th data-en="Range km" data-ja="距離 km">거리 km</th><th data-en="Bearing °" data-ja="方位 °">방위 °</th><th data-en="Alt. m" data-ja="高度 m">고도 m</th><th data-en="Speed m/s" data-ja="速度 m/s">속도 m/s</th><th data-en="Climb m/s" data-ja="上昇率 m/s">상승률 m/s</th><th>±σ m</th><th data-en="Updated" data-ja="更新">갱신</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
   </section>
@@ -115,7 +115,7 @@ async function poll() {
     $("sConn").textContent = "";
     updatePanel();
   } catch (e) {
-    $("sConn").textContent = L("서버 연결 끊김", "Lost connection to the simulation");
+    $("sConn").textContent = L("서버 연결 끊김", "Lost connection to the simulation", "シミュレーションとの接続が切れました");
   }
   setTimeout(poll, 100);
 }
@@ -340,14 +340,14 @@ function updatePanel() {
   const mm = Math.floor(s.t / 60), ss = Math.floor(s.t % 60);
   $("sTime").textContent = pad(mm, 2) + ":" + pad(ss, 2);
   const confirmed = s.tracks.filter((t) => t.confirmed);
-  $("sTracks").textContent = confirmed.length + L("개", "");
+  $("sTracks").textContent = confirmed.length + L("개", "", "");
   $("sRaw").textContent = s.scored ? s.rawRmse.toFixed(0) + " m" : "–";
   $("sEst").textContent = s.scored ? s.estRmse.toFixed(0) + " m" : "–";
   const sorted = [...s.tracks].sort((a, b) => (b.confirmed - a.confirmed) || (a.id - b.id));
   $("rows").innerHTML = sorted.map((t) => {
     const [x, y, z] = t.p, [vx, vy, vz] = t.v;
     const cells = [
-      "T" + pad(t.id, 2) + (t.confirmed ? "" : L(" 임시", " tent.")),
+      "T" + pad(t.id, 2) + (t.confirmed ? "" : L(" 임시", " tent.", " 仮")),
       (Math.hypot(x, y, z) / 1000).toFixed(1),
       pad(bearingDeg(x, y).toFixed(0), 3),
       z.toFixed(0),
