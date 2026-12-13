@@ -292,6 +292,21 @@ const EXPLAIN = {
 <p><b>AESA</b>：ビームを瞬時に動かせるので、捜索ビームの合間にトラックごとに追尾ビームを送る。捜索を続けながら4機すべてを頻繁に更新する。</p>`],
     },
     {
+      key: "timeline",
+      ko: ["표적별 측정 시각", `
+<p>부채꼴 위의 그래프는 최근 20초 동안 레이더가 각 표적(T1~T4)을 언제 측정했는지 보여 준다. 세로 눈금 하나가 측정 한 번이고, 오른쪽 끝이 지금이다. 표적 이름이 색으로 보이면 그 표적을 추적 중이다.</p>
+<p><b>TWS</b>는 네 줄 모두에 4초쯤 간격으로 눈금이 찍힌다. 안테나가 구역을 한 번 쓸 때마다 표적마다 한 번씩 측정하기 때문이다. <b>STT</b>는 고정한 한 줄에만 0.1초마다 찍혀 띠처럼 보이고, 나머지 줄은 비어 있다. <b>AESA</b>는 네 줄 모두에 1초 안팎 간격으로 찍힌다.</p>
+<p>같은 20초를 세 레이더가 어떻게 나눠 쓰는지가 이 그래프에 그대로 드러난다. 눈금이 촘촘할수록 칼만 필터가 예측만으로 버티는 시간이 짧아 추적 오차가 작다.</p>`],
+      en: ["When each target was measured", `
+<p>The chart above each fan shows when the radar measured each target (T1–T4) over the last 20 seconds. Each tick is one measurement, and the right edge is now. A target name drawn in color means that target is being tracked.</p>
+<p><b>TWS</b> puts a tick on all four rows about every 4 seconds, because each sweep of the antenna measures each target once. <b>STT</b> ticks only the locked row, every 0.1 seconds, so it reads as a solid band while the other rows stay empty. <b>AESA</b> ticks all four rows about once a second.</p>
+<p>The chart shows exactly how the three radars split the same 20 seconds. The denser the ticks, the less time the Kalman filter spends on prediction alone, and the smaller the track error.</p>`],
+      ja: ["目標ごとの測定時刻", `
+<p>扇形の上のグラフは、直近20秒間にレーダーが各目標（T1〜T4）をいつ測定したかを示す。縦の目盛り1本が測定1回で、右端が現在だ。目標名が色付きならその目標を追尾中だ。</p>
+<p><b>TWS</b>は4行すべてに約4秒間隔で目盛りが付く。アンテナが空域を1回走査するたびに各目標を1回ずつ測定するからだ。<b>STT</b>は固定した1行だけに0.1秒ごとに付いて帯のように見え、残りの行は空のままだ。<b>AESA</b>は4行すべてに1秒前後の間隔で付く。</p>
+<p>同じ20秒を三つのレーダーがどう使い分けるかがこのグラフにそのまま表れる。目盛りが細かいほどカルマンフィルタが予測だけでしのぐ時間が短く、追尾誤差が小さい。</p>`],
+    },
+    {
       key: "numbers",
       ko: ["아래 숫자 읽는 법", `
 <p>표적 카드(T1~T4)에는 표적까지의 거리와, 추적 중이면 그 트랙의 위치 오차가 나온다. 확정 트랙이 참값에서 2 km 안에 있으면 그 표적을 추적 중으로 본다.</p>

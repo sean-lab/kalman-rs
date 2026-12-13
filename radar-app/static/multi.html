@@ -159,7 +159,8 @@ function drawScope(idx) {
   const [ctx, w, h] = fit($("scope" + idx));
   if (!state) return;
   const s = state.radars[idx], rgb = RGB[idx], color = COLOR[idx];
-  const lim = state.azLimit, R0 = state.maxRange;
+  // 표적은 135 km 안에서 출발하므로 150 km까지만 그려 표적을 크게 보인다.
+  const lim = state.azLimit, R0 = Math.min(state.maxRange, 150000);
   const cx = w / 2, cy = h - 34;
   // 표적은 정면 ±45° 안에 있으므로 그 범위가 화면에 꽉 차게 그린다 (가장자리 ±60°는 먼 거리에서 잘린다)
   const k = Math.min((h - 70) / R0, (w / 2 - 16) / (R0 * Math.sin(0.78)));
@@ -235,6 +236,44 @@ function drawScope(idx) {
   }
   ctx.restore();
   aircraft(ctx, cx, cy + 8, 0, 9, color, `rgba(${rgb},.25)`);
+  // 부채꼴은 칸의 폭에 맞춰 그려서 위쪽이 남는다. 그 자리에 표적별 측정 시각을 그린다.
+  const fanTop = cy - (R0 + 7000) * k - 16;
+  drawTimeline(ctx, 14, 40, w - 28, fanTop - 40, s, idx);
+}
+
+// 표적별 측정 시각 (최근 20초): 레이더가 시간을 어떻게 나눠 쓰는지 한눈에 보인다.
+// TWS는 네 줄에 4초 간격으로, STT는 고정한 한 줄에만 빽빽하게, AESA는 네 줄 모두 촘촘하게 찍힌다.
+const HIT_WINDOW = 20;
+function drawTimeline(ctx, x0, y0, width, height, s, idx) {
+  if (height < 80 || !s.hits) return;
+  const color = COLOR[idx], rgb = RGB[idx], n = state.targets.length;
+  const LBL = 30, px0 = x0 + LBL, pw = width - LBL - 4;
+  const rowH = Math.min(38, (height - 34) / n);
+  const X = (age) => px0 + pw * (1 - age / HIT_WINDOW);
+  ctx.textAlign = "left"; ctx.fillStyle = DIM;
+  ctx.fillText(L("표적별 측정 시각 · 최근 20초", "When each target was measured · last 20 s", "目標ごとの測定時刻・直近20秒"), x0, y0 + 10);
+  const top = y0 + 20;
+  for (let j = 0; j < n; j++) {
+    const yc = top + rowH * (j + 0.5);
+    const tracked = s.scores[j] && s.scores[j].tracked;
+    ctx.fillStyle = tracked ? color : DIM; ctx.textAlign = "left";
+    ctx.fillText("T" + (j + 1), x0, yc + 4);
+    ctx.strokeStyle = "rgba(55,214,122,.12)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(px0, yc); ctx.lineTo(px0 + pw, yc); ctx.stroke();
+  }
+  ctx.strokeStyle = `rgba(${rgb},.9)`; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (const [age, j] of s.hits) {
+    if (age > HIT_WINDOW || j >= n) continue;
+    const x = X(age), yc = top + rowH * (j + 0.5);
+    ctx.moveTo(x, yc - rowH * 0.32); ctx.lineTo(x, yc + rowH * 0.32);
+  }
+  ctx.stroke();
+  const yb = top + rowH * n + 12;
+  ctx.fillStyle = DIM;
+  ctx.textAlign = "left"; ctx.fillText("−20 s", px0, yb);
+  ctx.textAlign = "center"; ctx.fillText("−10 s", X(10), yb);
+  ctx.textAlign = "right"; ctx.fillText(L("지금", "now", "現在"), px0 + pw, yb);
 }
 
 function updateText() {

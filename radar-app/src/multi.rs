@@ -35,6 +35,8 @@ const LOCK_INTERVAL: f64 = 0.1;
 const LOCK_BEAM_HALF_WIDTH: f64 = 1.5 * DEG;
 /// 확정 트랙이 참값에서 이 거리 안에 있으면 그 표적을 추적 중이라고 본다 [m]
 const SCORE_RADIUS: f64 = 2_000.0;
+/// 화면의 '표적별 측정 시각' 타임라인이 보여 주는 시간 [s]
+const HIT_WINDOW: f64 = 20.0;
 /// 정확도를 비교하는 구간: 가장 가까운 표적이 이 거리 안에 있을 때 [m]
 const SCORE_RANGE: f64 = 45_000.0;
 
@@ -133,6 +135,8 @@ pub struct Radar {
     lock_clock: f64,
     detections: VecDeque<Detection>,
     beams: VecDeque<Beam>,
+    /// 최근에 측정한 순간과 그 표적 번호. 화면의 '표적별 측정 시각' 타임라인에 쓴다.
+    hits: VecDeque<(f64, usize)>,
     rng: Rng,
     scores: [Score; TARGETS],
     /// 추적 중인 표적 수를 시간에 대해 적분한 값
@@ -180,13 +184,16 @@ impl Radar {
             lock_clock: 0.0,
             detections: VecDeque::new(),
             beams: VecDeque::new(),
+            hits: VecDeque::new(),
             rng: Rng::new(seed),
             scores: [Score::default(); TARGETS],
             tracked_integral: 0.0,
         }
     }
 
-    fn measure(&mut self, truth: &Vector3<f64>, t: f64) -> Vector3<f64> {
+    /// 표적 `target`을 측정한다. 측정 시각을 타임라인용으로 남긴다.
+    fn measure(&mut self, truth: &Vector3<f64>, t: f64, target: usize) -> Vector3<f64> {
+        self.hits.push_back((t, target));
         let ideal = h(&Vector6::new(truth[0], truth[1], truth[2], 0.0, 0.0, 0.0));
         let z = Vector3::new(
             ideal[0] + self.rng.gauss(RANGE_SIGMA),
@@ -219,14 +226,14 @@ impl Radar {
     /// 탐색 빔이 방위각 구간 [lo, hi)를 비췄을 때: 그 안의 표적을 확률적으로 탐지한다.
     fn search_hits(&mut self, targets: &[Target], lo: f64, hi: f64, t: f64) {
         let kind = self.mode.kind();
-        for g in targets {
+        for (j, g) in targets.iter().enumerate() {
             let az = g.az();
             if !(lo..hi).contains(&az) || az.abs() >= AZ_LIMIT {
                 continue;
             }
             let pd = detection_probability(g.pos.norm(), kind.spec().r50, scan_loss(kind, az));
             if self.rng.uniform() < pd {
-                let z = self.measure(&g.pos, t);
+                let z = self.measure(&g.pos, t, j);
                 self.tracker.process(&z, t);
             }
         }
@@ -307,6 +314,9 @@ impl Radar {
         while self.detections.front().is_some_and(|d| t - d.t > 10.0) {
             self.detections.pop_front();
         }
+        while self.hits.front().is_some_and(|h| t - h.0 > HIT_WINDOW) {
+            self.hits.pop_front();
+        }
         while self.beams.front().is_some_and(|b| t - b.t > 0.6) {
             self.beams.pop_front();
         }
@@ -331,7 +341,7 @@ impl Radar {
             let truth = targets[j].pos;
             let pd = detection_probability(truth.norm(), kind.spec().r50, TRACK_SNR_GAIN);
             if self.rng.uniform() < pd {
-                let z = self.measure(&truth, t);
+                let z = self.measure(&truth, t, j);
                 hit = self.tracker.update_track(i, &z, t);
             }
         }
@@ -363,7 +373,7 @@ impl Radar {
                 let truth = targets[j].pos;
                 let gain = TRACK_SNR_GAIN * scan_loss(SensorKind::Aesa, targets[j].az());
                 if self.rng.uniform() < detection_probability(truth.norm(), r50, gain) {
-                    let z = self.measure(&truth, t);
+                    let z = self.measure(&truth, t, j);
                     hit = self.tracker.update_track(i, &z, t);
                 }
             }
@@ -465,10 +475,16 @@ impl Radar {
                 )
             })
             .collect();
+        let hits: Vec<String> = self
+            .hits
+            .iter()
+            .map(|(at, j)| format!("[{:.2},{j}]", t - at))
+            .collect();
         format!(
-            "{{\"mode\":\"{}\",\"beamAz\":{:.4},\"bar\":{},\"load\":{:.1},\"locked\":{},\"lockTarget\":{},\"tracked\":{},\
+            "{{\"mode\":\"{}\",\"hits\":[{}],\"beamAz\":{:.4},\"bar\":{},\"load\":{:.1},\"locked\":{},\"lockTarget\":{},\"tracked\":{},\
              \"detections\":[{}],\"beams\":[{}],\"tracks\":[{}],\"scores\":[{}]}}",
             self.mode.key(),
+            hits.join(","),
             self.beam_az,
             self.bar,
             100.0 * self.load,
