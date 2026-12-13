@@ -339,8 +339,10 @@ function fitDashboard() {
 document.head.insertAdjacentHTML(
   "beforeend",
   `<style>
-  html, body { height: auto; }
-  body:has(.explain) { overflow: auto; min-height: 100vh; }
+  /* 페이지 자체의 html, body { height: 100% }보다 나중에 읽혀도 이기도록 !important. 몸체가 창 높이에
+     묶여 있으면 설명 카드가 그 높이를 차지해 대시보드(main)가 0으로 줄어든다. */
+  html:has(.explain), body:has(.explain) { height: auto !important; min-height: 100%; }
+  body:has(.explain) { overflow: auto !important; }
   .explain { font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans KR", "Noto Sans JP", sans-serif; grid-column: 1 / -1; padding: 22px 16px 40px; border-top: 1px solid var(--line, #1e3a2c); background: var(--bg, #070b0a); }
   .explain h2 { margin: 0 0 14px; font-size: 13px; letter-spacing: .08em; color: var(--dim, #8aa); font-weight: 600; }
   .explain .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-items: start; }

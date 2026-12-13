@@ -11,6 +11,7 @@
   (머리글의 언어 전환 링크는 빼고 본다)
 - 머리글에 언어 전환 링크 세 개가 있다
 - 화면 아래에 설명 카드가 있다
+- 휴대폰·태블릿·데스크톱 크기에서 대시보드가 줄어들지 않고, 설명 카드가 그 아래에 오며, 가로로 넘치지 않는다
 """
 import re
 import sys
@@ -25,6 +26,12 @@ KANA = re.compile("[぀-ヿ]")
 VISIBLE_TEXT = """(() => {
   const sw = document.querySelector(".lang-switch");
   return document.body.innerText.replace(sw ? sw.innerText : "", "");
+})()"""
+LAYOUT = """(() => {
+  const m = document.querySelector("main").getBoundingClientRect();
+  const e = document.querySelector(".explain").getBoundingClientRect();
+  return { main: Math.round(m.height), mainBottom: Math.round(m.bottom + scrollY),
+           explainTop: Math.round(e.top + scrollY), scrollW: document.documentElement.scrollWidth };
 })()"""
 failures = []
 
@@ -64,6 +71,13 @@ with sync_playwright() as p:
                 problems.append("language switch missing")
             if page.locator(".explain .card").count() < 2:
                 problems.append("explanation cards missing")
+            # 창 크기를 바꿔도 대시보드가 줄어들지 않고 설명 카드가 그 아래에 오는지 (휴대폰, 태블릿, 데스크톱)
+            for vw, vh in [(390, 844), (820, 1180), (1440, 900)]:
+                page.set_viewport_size({"width": vw, "height": vh})
+                page.wait_for_timeout(300)
+                box = page.evaluate(LAYOUT)
+                if box["main"] < 300 or box["explainTop"] < box["mainBottom"] - 1 or box["scrollW"] > vw:
+                    problems.append(f"layout at {vw}x{vh}: {box}")
             print(f"{lang} {name or 'index.html'}: {'ok' if not problems else '; '.join(problems)} ({t1} → {t2})")
             failures += problems
             page.close()
