@@ -383,7 +383,8 @@ fn main() -> std::io::Result<()> {
         thread::spawn(move || {
             let mut last = Instant::now();
             loop {
-                thread::sleep(Duration::from_secs_f64(TICK));
+                // 화면이 매 프레임 상태를 받으므로 시뮬레이션도 60 Hz로 진행한다.
+                thread::sleep(Duration::from_secs_f64(1.0 / 60.0));
                 let elapsed = last.elapsed().as_secs_f64().min(0.5);
                 last = Instant::now();
                 let mut app = app.lock().expect("app lock");

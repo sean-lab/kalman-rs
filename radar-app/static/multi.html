@@ -61,7 +61,7 @@
   <span class="sub"><span data-en="Time" data-ja="時刻">시각</span> <b id="sTime">–</b></span>
   <span class="sub"><span data-en="Nearest target" data-ja="最も近い目標">가장 가까운 표적</span> <b id="sRange">–</b></span>
   <span class="sub" id="speedSeg"><span data-en="Speed" data-ja="倍速">배속</span>
-    <button data-s="1" style="margin-left:8px">×1</button><button data-s="4">×4</button><button data-s="8" class="on">×8</button><button data-s="16">×16</button>
+    <button data-s="1" style="margin-left:8px">×1</button><button data-s="4" class="on">×4</button><button data-s="8">×8</button><button data-s="16">×16</button>
   </span>
   <button id="restart" data-en="Restart" data-ja="やり直す">다시 시작</button>
   <span class="nav"><a href="intercept.html" data-en="Approaching target" data-ja="接近目標の探知">접근 표적 탐지</a><a href="/cinematic2" class="desktop-only" data-en="Cinematic replay" data-ja="シネマティック再生">시네마틱 재생</a><a href="./" data-en="Radar comparison" data-ja="レーダー比較">레이더 비교 화면</a><a href="classic.html" data-en="Single radar" data-ja="単一レーダー">단일 레이더</a></span>
@@ -104,7 +104,8 @@ const RGB = ["255,193,69", "255,138,92", "92,200,255"];
 const DIM = css("--dim"), TEXT = css("--text");
 const FONT = '11px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
-let state = null, speed = 8, pendingRestart = false;
+// 기본 ×4: 기계식 안테나(초당 60°)가 한쪽 끝에서 반대쪽 끝까지 0.5초에 지나가, 빔이 쓸고 가는 모습이 보인다.
+let state = null, speed = 4, pendingRestart = false;
 const sweepTrail = [[], [], []];
 
 async function poll() {
@@ -114,12 +115,15 @@ async function poll() {
     state = await radar(q);
     const now = performance.now();
     state.radars.forEach((s, i) => {
-      sweepTrail[i].push([now, s.beamAz]);
+      // 빔이 움직였을 때만 남긴다 (같은 자리를 겹쳐 칠하면 잔광이 지나치게 밝아진다)
+      const last = sweepTrail[i][sweepTrail[i].length - 1];
+      if (!last || last[1] !== s.beamAz) sweepTrail[i].push([now, s.beamAz]);
       while (sweepTrail[i].length && now - sweepTrail[i][0][0] > 220) sweepTrail[i].shift();
     });
     updateText();
   } catch (e) { /* 서버가 꺼지면 마지막 화면을 유지한다 */ }
-  setTimeout(poll, 50);
+  // 화면을 그릴 때마다 상태를 받는다. 50 ms마다 받으면 ×8 배속에서 기계식 안테나가 한 번에 24°씩 건너뛰어 보인다.
+  requestAnimationFrame(poll);
 }
 window.setState = (s) => { state = s; updateText(); frameOnce(); };
 
@@ -189,7 +193,7 @@ function drawScope(idx) {
     }
     const a0 = Math.min(trail[i - 1][1], trail[i][1]), a1 = Math.max(trail[i - 1][1], trail[i][1]);
     if (a1 - a0 > 1.2) continue;
-    ctx.fillStyle = `rgba(55,214,122,${0.13 * Math.max(0, 1 - (now - trail[i][0]) / 220)})`;
+    ctx.fillStyle = `rgba(55,214,122,${0.2 * Math.max(0, 1 - (now - trail[i][0]) / 220)})`;
     wedge(a0 - 0.012, a1 + 0.012, R0); ctx.fill();
   }
   if (s.locked) {

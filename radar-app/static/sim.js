@@ -17,27 +17,31 @@ async function wasmBackend() {
   const scene = (name) =>
     (scenes[name] ??= name === "comparison" ? new wasm.Comparison(SEED)
       : name === "intercept" ? new wasm.Intercept(SEED) : new wasm.Multi(SEED));
-  // 실제로 흐른 시간만큼 진행한다. 탭이 숨었다 돌아오면 Rust 쪽이 한 번에 0.5초까지만 진행한다.
-  let last = performance.now();
-  setInterval(() => {
-    const now = performance.now(), dt = (now - last) / 1000;
-    last = now;
-    for (const s of Object.values(scenes)) s.advance(dt);
-  }, 50);
+  // 상태를 달라고 할 때마다 그 장면을 실제로 흐른 시간만큼 진행한다. 화면이 매 프레임 상태를
+  // 받으면 시뮬레이션도 매 프레임 진행하므로 빔이 끊기지 않는다. 탭이 숨었다 돌아오면
+  // Rust 쪽이 한 번에 0.5초까지만 진행한다.
+  const lastAdvance = {};
+  const advance = (name) => {
+    const now = performance.now();
+    const s = scene(name);
+    if (name in lastAdvance) s.advance((now - lastAdvance[name]) / 1000);
+    lastAdvance[name] = now;
+    return s;
+  };
   document.documentElement.dataset.mode = "wasm";
   return {
     get: async (query) => {
       const [route, rest = ""] = query.split("?");
       const p = new URLSearchParams(rest);
       const live = (name) => {
-        const s = scene(name);
+        const s = advance(name);
         if (p.has("speed")) s.set_speed(Number(p.get("speed")));
         if (p.has("restart")) s.restart();
         return s.state();
       };
       const text =
-        route === "/state" ? scene("comparison").state(Number(p.get("sel")) || 0, p.get("filter") === "imm")
-        : route === "/state-classic" ? scene("comparison").classic()
+        route === "/state" ? advance("comparison").state(Number(p.get("sel")) || 0, p.get("filter") === "imm")
+        : route === "/state-classic" ? advance("comparison").classic()
         : route === "/intercept-state" ? live("intercept")
         : route === "/multi-state" ? live("multi")
         : null;
