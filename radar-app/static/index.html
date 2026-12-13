@@ -84,7 +84,7 @@
   .k-corr { border-top: 3px solid var(--text); transform: translateY(5px); }
   .k-est { border: 1.5px solid var(--text); background: rgba(207,227,220,.15); }
   .k-beam { border-top: 2px solid var(--aesa); transform: translateY(5px); }
-  .k-search { background: rgba(55,214,122,.45); clip-path: polygon(0 100%, 100% 0, 100% 100%); }
+  .k-search { background: rgba(92,200,255,.45); clip-path: polygon(0 100%, 100% 0, 100% 100%); }
   #charts { display: grid; grid-auto-rows: 1fr; }
   #charts div { position: relative; min-height: 0; }
   @media (max-width: 1100px) {
@@ -126,7 +126,7 @@
       <li data-en="&lt;i class=&quot;k-pred&quot;&gt;&lt;/i&gt;Dashed circle: predicted position and ±σ just before the measurement" data-ja="&lt;i class=&quot;k-pred&quot;&gt;&lt;/i&gt;破線の円：測定直前の予測位置と±σ"><i class="k-pred"></i>점선 원: 측정 직전의 예측 위치와 ±σ</li>
       <li data-en="&lt;i class=&quot;k-corr&quot;&gt;&lt;/i&gt;Thick line: how far the update moved the prediction" data-ja="&lt;i class=&quot;k-corr&quot;&gt;&lt;/i&gt;太い線：更新で予測位置を動かした量"><i class="k-corr"></i>굵은 선: 예측에서 보정된 위치로 옮긴 만큼</li>
       <li data-en="&lt;i class=&quot;k-est&quot;&gt;&lt;/i&gt;Square and circle: current estimate and ±σ. The circle grows while no measurement arrives" data-ja="&lt;i class=&quot;k-est&quot;&gt;&lt;/i&gt;四角と円：現在の推定と±σ。測定がない間は円が大きくなる"><i class="k-est"></i>사각형과 원: 현재 추정과 ±σ. 측정이 없는 동안 원이 커진다</li>
-      <li data-en="&lt;i class=&quot;k-search&quot;&gt;&lt;/i&gt;Green wedges on the AESA scope: search beam cells (random order)" data-ja="&lt;i class=&quot;k-search&quot;&gt;&lt;/i&gt;AESAの緑の扇形：捜索ビームの位置（順序はランダム）"><i class="k-search"></i>AESA의 초록 부채꼴: 탐색 빔이 비춘 칸 (순서는 임의)</li>
+      <li data-en="&lt;i class=&quot;k-search&quot;&gt;&lt;/i&gt;Faint blue wedges on the AESA scope: search beam cells (random order)" data-ja="&lt;i class=&quot;k-search&quot;&gt;&lt;/i&gt;AESAの薄い青の扇形：捜索ビームの位置（順序はランダム）"><i class="k-search"></i>AESA의 옅은 파란 부채꼴: 탐색 빔이 비춘 칸 (순서는 임의)</li>
       <li data-en="&lt;i class=&quot;k-beam&quot;&gt;&lt;/i&gt;Blue lines on the AESA scope: track beams (red: the beam missed)" data-ja="&lt;i class=&quot;k-beam&quot;&gt;&lt;/i&gt;AESAスコープの青い線：追尾ビーム（赤は外れたビーム）"><i class="k-beam"></i>AESA 스코프의 파란 선: 추적 빔 (빨강은 놓친 빔)</li>
     </ul>
   </section>
@@ -150,6 +150,9 @@ const $ = (id) => document.getElementById(id);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const COLOR = [css("--mech"), css("--aesa")];
 const RGB = ["255,193,69", "92,200,255"];
+// 레이더마다 한 가지 색으로 통일한다: 빔, 잔광, 스코프 바탕과 눈금까지 (F-16 기계식은 호박색, F-35 AESA는 파란색)
+const LIGHT = ["255,226,160", "200,238,255"];
+const BG = [["#1d170a", "#0f0c06"], ["#0a1820", "#060d12"]];
 const DIM = css("--dim"), TEXT = css("--text");
 const FONT = '11px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const ZOOM_HALF = 1500;        // 확대 화면의 반폭 [m]
@@ -211,17 +214,17 @@ function drawScope(idx) {
   scopeGeom[idx] = { cx, cy, k };
 
   const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
-  bg.addColorStop(0, "#0c1f17"); bg.addColorStop(1, "#07110d");
+  bg.addColorStop(0, BG[idx][0]); bg.addColorStop(1, BG[idx][1]);
   ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
   ctx.lineWidth = 1;
   for (let km = 10; km <= state.maxRange / 1000; km += 10) {
-    ctx.strokeStyle = "rgba(55,214,122,.2)"; ctx.beginPath(); ctx.arc(cx, cy, km * 1000 * k, 0, 7); ctx.stroke();
-    ctx.fillStyle = "rgba(55,214,122,.5)"; ctx.fillText(km + "km", cx + 4, cy - km * 1000 * k + 12);
+    ctx.strokeStyle = `rgba(${rgb},.2)`; ctx.beginPath(); ctx.arc(cx, cy, km * 1000 * k, 0, 7); ctx.stroke();
+    ctx.fillStyle = `rgba(${rgb},.5)`; ctx.fillText(km + "km", cx + 4, cy - km * 1000 * k + 12);
   }
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (let b = 0; b < 360; b += 30) {
     const a = (90 - b) * Math.PI / 180;
-    ctx.strokeStyle = "rgba(55,214,122,.1)";
+    ctx.strokeStyle = `rgba(${rgb},.1)`;
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R * Math.cos(a), cy - R * Math.sin(a)); ctx.stroke();
     ctx.fillStyle = DIM; ctx.fillText(pad(b, 3), cx + (R + 15) * Math.cos(a), cy - (R + 15) * Math.sin(a));
   }
@@ -233,18 +236,18 @@ function drawScope(idx) {
     // 회전하는 안테나: 연속적인 스윕과 잔광
     const GLOW = 1.1, N = 40;
     for (let i = 0; i < N; i++) {
-      ctx.fillStyle = `rgba(55,214,122,${0.2 * (1 - i / N) ** 2})`;
+      ctx.fillStyle = `rgba(${rgb},${0.2 * (1 - i / N) ** 2})`;
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, -(sweep + GLOW * (i + 1) / N), -(sweep + GLOW * i / N)); ctx.closePath(); ctx.fill();
     }
-    ctx.strokeStyle = "rgba(140,255,190,.9)"; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = `rgba(${LIGHT[idx]},.9)`; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R * Math.cos(sweep), cy - R * Math.sin(sweep)); ctx.stroke();
   } else {
     // 전자 조향: 안테나는 돌지 않는다. 탐색 빔은 3° 칸 120개를 프레임마다 새로 섞은 순서로
-    // 건너뛰며 비추고(잠깐 남는 초록 부채꼴), 추적 빔은 트랙마다 따로 나간다.
+    // 건너뛰며 비추고(잠깐 남는 옅은 파란 부채꼴), 추적 빔은 트랙마다 따로 나간다.
     const HALF = 1.5 * Math.PI / 180;
     for (const [az, age] of radar.search || []) {
       const alpha = Math.max(0, 1 - (age + dt) / 0.4);
-      ctx.fillStyle = `rgba(55,214,122,${0.45 * alpha})`;
+      ctx.fillStyle = `rgba(${rgb},${0.45 * alpha})`;
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, -(az + HALF), -(az - HALF)); ctx.closePath(); ctx.fill();
     }
     for (const [x, y, , age, hit] of radar.beams) {
@@ -300,7 +303,7 @@ function drawZoom(idx) {
   const P = (p) => [cx + (p[0] - truth[0]) * k, cy - (p[1] - truth[1]) * k];
 
   // 500 m 격자 (지면에 고정되어 표적이 움직이면 흘러간다)
-  ctx.strokeStyle = "rgba(55,214,122,.1)"; ctx.lineWidth = 1;
+  ctx.strokeStyle = `rgba(${rgb},.1)`; ctx.lineWidth = 1;
   const span = Math.max(w, h) / k / 2 + 500;
   for (let m = Math.ceil((truth[0] - span) / 500) * 500; m < truth[0] + span; m += 500) {
     const x = cx + (m - truth[0]) * k; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();

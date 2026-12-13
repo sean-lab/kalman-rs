@@ -491,7 +491,7 @@ impl Scenario {
         Self {
             t: 0.0,
             run: 1,
-            speed: 8.0,
+            speed: 4.0,
             seed,
             target,
             sensors: [

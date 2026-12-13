@@ -67,19 +67,19 @@ const EXPLAIN = {
       key: "scopes",
       ko: ["두 레이더는 언제 측정하나", `
 <p><b>기계식</b>: 안테나가 4초에 한 바퀴 돌고, 빔이 표적 방위를 지나갈 때만 측정한다. 그래서 한 표적의 측정 간격은 4초쯤이고, 그 사이에는 예측만으로 버틴다.</p>
-<p><b>AESA</b>: 안테나가 돌지 않고 빔을 전자적으로 옮긴다. 탐색 빔은 360°를 3° 칸 120개로 나눠 4초에 한 번씩 모두 보되, 칸의 순서를 프레임마다 새로 섞는다. 스코프 여기저기서 깜빡이는 초록 부채꼴이 탐색 빔이다.</p>
-<p>그 사이사이 트랙마다 <b>추적 빔</b>(파란 선)을 따로 보낸다. 트랙의 불확실성 σ가 마지막 갱신 때보다 1.3배 커지면 보내되, 0.4초보다 자주 보내지 않고 2초보다 늦지 않게 보낸다. 표적이 예측 방향에서 1° 넘게 벗어나 있으면 빔이 빗나간다(빨간 선).</p>
-<p>두 레이더의 측정 정밀도는 같다(거리 50 m, 각도 0.3°). 결과의 차이는 얼마나 자주 측정하느냐에서 생긴다.</p>`],
+<p><b>AESA</b>: 안테나가 돌지 않고 빔을 전자적으로 옮긴다. 탐색 빔은 360°를 3° 칸 120개로 나눠 4초에 한 번씩 모두 보되, 칸의 순서를 프레임마다 새로 섞는다. 스코프 여기저기서 깜빡이는 옅은 파란 부채꼴이 탐색 빔이다.</p>
+<p>그 사이사이 트랙마다 <b>추적 빔</b>(진한 파란 선)을 따로 보낸다. 트랙의 불확실성 σ가 마지막 갱신 때보다 1.3배 커지면 보내되, 0.4초보다 자주 보내지 않고 2초보다 늦지 않게 보낸다. 표적이 예측 방향에서 1° 넘게 벗어나 있으면 빔이 빗나간다(빨간 선).</p>
+<p>두 레이더의 측정 정밀도는 같다(거리 50 m, 각도 0.3°). 결과의 차이는 얼마나 자주 측정하느냐에서 생긴다. 화면에서는 기계식에 관한 것을 모두 호박색으로, AESA에 관한 것을 모두 파란색으로 그린다.</p>`],
       en: ["When does each radar measure?", `
 <p><b>Mechanical</b>: the antenna turns once every 4 seconds and measures a target only when the beam sweeps past its bearing. So each target is measured about every 4 seconds, and in between the filter has only its prediction.</p>
-<p><b>AESA</b>: the antenna does not turn; the beam is steered electronically. The search beam splits the circle into 120 cells of 3° and covers all of them every 4 seconds, in a newly shuffled order each frame. The green wedges flashing around the scope are the search beam.</p>
-<p>In between, it sends a separate <b>track beam</b> (blue line) to each track: when the track's uncertainty σ has grown to 1.3 times its value at the last update, but never more often than every 0.4 seconds and never later than every 2 seconds. If the target is more than 1° off the predicted direction, the beam misses (red line).</p>
-<p>Both radars measure equally well (50 m in range, 0.3° in angle). The difference in results comes from how often they measure.</p>`],
+<p><b>AESA</b>: the antenna does not turn; the beam is steered electronically. The search beam splits the circle into 120 cells of 3° and covers all of them every 4 seconds, in a newly shuffled order each frame. The faint blue wedges flashing around the scope are the search beam.</p>
+<p>In between, it sends a separate <b>track beam</b> (bright blue line) to each track: when the track's uncertainty σ has grown to 1.3 times its value at the last update, but never more often than every 0.4 seconds and never later than every 2 seconds. If the target is more than 1° off the predicted direction, the beam misses (red line).</p>
+<p>Both radars measure equally well (50 m in range, 0.3° in angle). The difference in results comes from how often they measure. On screen, everything about the mechanical radar is drawn in amber and everything about the AESA in blue.</p>`],
       ja: ["二つのレーダーはいつ測定するか", `
 <p><b>機械走査</b>：アンテナが4秒で1回転し、ビームが目標の方位を通るときだけ測定する。そのため一つの目標の測定間隔は約4秒で、その間は予測だけでしのぐ。</p>
-<p><b>AESA</b>：アンテナは回らず、ビームを電子的に動かす。捜索ビームは360°を3°のセル120個に分けて4秒ごとにすべて見るが、セルの順番はフレームごとに並べ替える。スコープのあちこちで緑の扇形が光るのが捜索ビームだ。</p>
-<p>その合間にトラックごとに<b>追尾ビーム</b>（青い線）を送る。トラックの不確かさσが前回の更新時の1.3倍になったら送るが、0.4秒より頻繁には送らず、2秒より遅れないようにする。目標が予測方向から1°以上ずれているとビームは外れる（赤い線）。</p>
-<p>二つのレーダーの測定精度は同じだ（距離50 m、角度0.3°）。結果の差は、どれだけ頻繁に測定するかから生まれる。</p>`],
+<p><b>AESA</b>：アンテナは回らず、ビームを電子的に動かす。捜索ビームは360°を3°のセル120個に分けて4秒ごとにすべて見るが、セルの順番はフレームごとに並べ替える。スコープのあちこちで光る薄い青の扇形が捜索ビームだ。</p>
+<p>その合間にトラックごとに<b>追尾ビーム</b>（濃い青の線）を送る。トラックの不確かさσが前回の更新時の1.3倍になったら送るが、0.4秒より頻繁には送らず、2秒より遅れないようにする。目標が予測方向から1°以上ずれているとビームは外れる（赤い線）。</p>
+<p>二つのレーダーの測定精度は同じだ（距離50 m、角度0.3°）。結果の差は、どれだけ頻繁に測定するかから生まれる。画面では機械走査に関するものをすべて琥珀色で、AESAに関するものをすべて青で描く。</p>`],
     },
     {
       key: "steps",

@@ -102,12 +102,16 @@ const $ = (id) => document.getElementById(id);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const COLOR = [css("--mech"), css("--lock"), css("--aesa")];
 const RGB = ["255,193,69", "255,138,92", "92,200,255"];
+// 레이더마다 한 가지 색으로 통일한다: 빔, 잔광, 스코프 바탕과 눈금까지 (F-16 기계식은 호박색, F-35 AESA는 파란색)
+const LIGHT = ["255,226,160", "255,200,170", "200,238,255"];
+const BG = [["#1d170a", "#0f0c06"], ["#1f120b", "#110a06"], ["#0a1820", "#060d12"]];
 const DIM = css("--dim"), TEXT = css("--text");
 const FONT = '11px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
 // 기본 ×4: 기계식 안테나(초당 60°)가 한쪽 끝에서 반대쪽 끝까지 0.5초에 지나가, 빔이 쓸고 가는 모습이 보인다.
 let state = null, speed = 4, pendingRestart = false;
 const sweepTrail = [[], [], []];
+const sweepDir = [1, 1, 1];    // 기계식 안테나가 움직이는 방향 (+1 오른쪽, −1 왼쪽)
 
 async function poll() {
   try {
@@ -118,6 +122,7 @@ async function poll() {
     state.radars.forEach((s, i) => {
       // 빔이 움직였을 때만 남긴다 (같은 자리를 겹쳐 칠하면 잔광이 지나치게 밝아진다)
       const last = sweepTrail[i][sweepTrail[i].length - 1];
+      if (last && last[1] !== s.beamAz) sweepDir[i] = Math.sign(s.beamAz - last[1]);
       if (!last || last[1] !== s.beamAz) sweepTrail[i].push([now, s.beamAz]);
       while (sweepTrail[i].length && now - sweepTrail[i][0][0] > 220) sweepTrail[i].shift();
     });
@@ -155,6 +160,21 @@ function aircraft(ctx, x, y, heading, size, stroke, fill) {
   ctx.restore();
 }
 
+// 기계식 안테나: 연속으로 쓸고 가는 선과, 지나온 쪽으로 옅어지는 잔광 부채꼴을 매 프레임 이어 그린다.
+// 프레임마다 쐐기를 따로 찍으면 배속에서 줄무늬가 끊겨 AESA의 빔 칸처럼 보인다.
+function drawSweep(ctx, wedge, polar, cx, cy, R0, az, dir, idx) {
+  const rgb = RGB[idx];
+  const GLOW = 0.5, N = 32;
+  for (let i = 0; i < N; i++) {
+    const a0 = az - dir * GLOW * i / N, a1 = az - dir * GLOW * (i + 1) / N;
+    ctx.fillStyle = `rgba(${rgb},${0.24 * (1 - i / N) ** 2})`;
+    wedge(Math.min(a0, a1), Math.max(a0, a1), R0); ctx.fill();
+  }
+  const [ex, ey] = polar(R0, az);
+  ctx.strokeStyle = `rgba(${LIGHT[idx]},.95)`; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
+}
+
 function drawScope(idx) {
   const [ctx, w, h] = fit($("scope" + idx));
   if (!state) return;
@@ -170,42 +190,37 @@ function drawScope(idx) {
 
   wedge(-lim, lim, R0);
   const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, R0 * k);
-  bg.addColorStop(0, "#0c1f17"); bg.addColorStop(1, "#07110d");
+  bg.addColorStop(0, BG[idx][0]); bg.addColorStop(1, BG[idx][1]);
   ctx.fillStyle = bg; ctx.fill();
   ctx.lineWidth = 1;
   for (let r = 25000; r <= R0; r += 25000) {
-    ctx.strokeStyle = "rgba(55,214,122,.2)";
+    ctx.strokeStyle = `rgba(${rgb},.2)`;
     ctx.beginPath(); ctx.arc(cx, cy, r * k, -lim - Math.PI / 2, lim - Math.PI / 2); ctx.stroke();
-    if (r % 50000 === 0) { const [lx, ly] = polar(r, -0.6); ctx.fillStyle = "rgba(55,214,122,.6)"; ctx.textAlign = "left"; ctx.fillText(r / 1000 + " km", lx + 2, ly + 14); }
+    if (r % 50000 === 0) { const [lx, ly] = polar(r, -0.6); ctx.fillStyle = `rgba(${rgb},.6)`; ctx.textAlign = "left"; ctx.fillText(r / 1000 + " km", lx + 2, ly + 14); }
   }
   ctx.textAlign = "center";
   for (const deg of [-60, -30, 0, 30, 60]) {
     const a = deg * Math.PI / 180, [x, y] = polar(R0, a), [tx, ty] = polar(R0 + 7000, a);
-    ctx.strokeStyle = "rgba(55,214,122,.13)"; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
+    ctx.strokeStyle = `rgba(${rgb},.13)`; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
     if (tx > 14 && tx < w - 14) { ctx.fillStyle = DIM; ctx.fillText((deg > 0 ? "+" : "") + deg + "°", tx, ty + 4); }
   }
 
   ctx.save(); wedge(-lim, lim, R0); ctx.clip();
   const trail = sweepTrail[idx], now = performance.now();
-  if (!s.locked) for (let i = 1; i < trail.length; i++) {
-    if (idx === 2) {
-      ctx.fillStyle = `rgba(55,214,122,${0.3 * Math.max(0, 1 - (now - trail[i][0]) / 220)})`;
-      wedge(trail[i][1] - 0.035, trail[i][1] + 0.035, R0); ctx.fill();
-      continue;
-    }
-    const a0 = Math.min(trail[i - 1][1], trail[i][1]), a1 = Math.max(trail[i - 1][1], trail[i][1]);
-    if (a1 - a0 > 1.2) continue;
-    ctx.fillStyle = `rgba(55,214,122,${0.2 * Math.max(0, 1 - (now - trail[i][0]) / 220)})`;
-    wedge(a0 - 0.012, a1 + 0.012, R0); ctx.fill();
+  if (!s.locked && idx === 2) for (let i = 1; i < trail.length; i++) {
+    // AESA: 빔이 칸 사이를 건너뛰므로 최근에 비춘 칸들이 잠깐씩 남는다
+    ctx.fillStyle = `rgba(${rgb},${0.3 * Math.max(0, 1 - (now - trail[i][0]) / 220)})`;
+    wedge(trail[i][1] - 0.035, trail[i][1] + 0.035, R0); ctx.fill();
   }
   if (s.locked) {
     // 고정된 안테나: 한 방향만 계속 비춘다
     ctx.fillStyle = `rgba(${rgb},.22)`; wedge(s.beamAz - 0.026, s.beamAz + 0.026, R0); ctx.fill();
     ctx.strokeStyle = `rgba(${rgb},.9)`; ctx.lineWidth = 1.5;
     const [ex, ey] = polar(R0, s.beamAz); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
+  } else if (idx === 2) {
+    ctx.fillStyle = `rgba(${LIGHT[idx]},.55)`; wedge(s.beamAz - 0.035, s.beamAz + 0.035, R0); ctx.fill();
   } else {
-    const half = idx === 2 ? 0.035 : 0.012;
-    ctx.fillStyle = "rgba(140,255,190,.55)"; wedge(s.beamAz - half, s.beamAz + half, R0); ctx.fill();
+    drawSweep(ctx, wedge, polar, cx, cy, R0, s.beamAz, sweepDir[idx], idx);
   }
   if (idx === 2) for (const [x, y, age, hit] of s.beams) {
     const alpha = Math.max(0, 1 - age / 0.6), [bx, by] = P(x, y);
@@ -258,7 +273,7 @@ function drawTimeline(ctx, x0, y0, width, height, s, idx) {
     const tracked = s.scores[j] && s.scores[j].tracked;
     ctx.fillStyle = tracked ? color : DIM; ctx.textAlign = "left";
     ctx.fillText("T" + (j + 1), x0, yc + 4);
-    ctx.strokeStyle = "rgba(55,214,122,.12)"; ctx.lineWidth = 1;
+    ctx.strokeStyle = `rgba(${rgb},.12)`; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(px0, yc); ctx.lineTo(px0 + pw, yc); ctx.stroke();
   }
   ctx.strokeStyle = `rgba(${rgb},.9)`; ctx.lineWidth = 1.5;
